@@ -189,15 +189,14 @@ p {
 }
 
 .metrics {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 12px 0 16px;
 }
 
 .metric {
-  min-width: 140px;
-  flex: 1 1 140px;
+  min-width: 0;
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -219,6 +218,15 @@ p {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-mono);
   color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.metric .s {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-family: var(--font-mono);
   white-space: nowrap;
 }
 
@@ -424,6 +432,10 @@ pre.asm {
     padding: 12px;
   }
 
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .metric .v {
     font-size: 15px;
   }
@@ -436,6 +448,18 @@ pre.asm {
   .top-actions .btn {
     padding: 6px 8px;
     font-size: 12px;
+  }
+}
+
+@media (max-width: 430px) {
+  .metrics {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 1560px) {
+  .metrics {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 

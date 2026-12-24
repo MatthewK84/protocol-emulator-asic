@@ -112,15 +112,16 @@
   function fillOverview(data) {
     var m = data.metrics_63b42d5;
     var items = [
-      ["Clock", "30 ns / 33.33 MHz"],
-      ["IMEM", "2x 256x16 SRAM"],
-      ["Active area", m.active_pct.toFixed(1) + "%"],
-      ["GL tests", "16/16"],
-      ["Route / LVS", "0 DRT / match"],
-      ["Jitter", "0 cyc"]
+      ["Clock", "33.33 MHz", "30 ns period"],
+      ["IMEM", "2x 256x16", "SRAM macros"],
+      ["Active area", m.active_pct.toFixed(1) + "%", "non-fill"],
+      ["GL tests", "16/16", "PASS"],
+      ["Route / LVS", "0 DRT", "LVS match"],
+      ["Jitter", "0 cyc", "min == max"]
     ];
-    $("overview-metrics").innerHTML = items.map(function (pair) {
-      return '<div class="metric"><span class="k">' + pair[0] + '</span><span class="v">' + pair[1] + "</span></div>";
+    $("overview-metrics").innerHTML = items.map(function (row) {
+      return '<div class="metric"><span class="k">' + row[0] + '</span><span class="v">' + row[1] +
+        '</span><span class="s">' + row[2] + "</span></div>";
     }).join("");
   }
 
