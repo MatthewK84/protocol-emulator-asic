@@ -43,8 +43,8 @@ After `ena=0` the tile loses state. Reload the program before running again.
 | Example programs | UART, SPI modes 0-3, I2C, CRC, cross-lane trigger |
 | cocotb RTL tests | See `docs/verification.md` |
 | Formal FIFO and watchdog BMC | Passed locally |
-| `CLOCK_PERIOD` | 20 ns / 50 MHz until 60 MHz timing is measured |
-| GDS, precheck, GLS | Not run in this PR |
+| `CLOCK_PERIOD` | 25 ns / 40 MHz. The 20 ns harden missed slow-corner setup by 0.862 ns |
+| GDS, precheck, GLS | SRAM harden routed, then IR-drop failed on the LEF obstruction band. Precheck and GLS have not run |
 | FPGA / Vivado | Plan only, no fabricated numbers |
 
 ## Documentation

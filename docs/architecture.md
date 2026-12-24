@@ -8,7 +8,7 @@ puts the protocol in software and keeps the silicon to a small set of
 cycle-exact primitives: drive a pin, release a pin, sample a pin, wait, delay,
 shift, and move bytes to or from the host.
 
-Two identical lanes share one instruction memory so a controller and a target,
+Two identical lanes each have their own instruction SRAM so a controller and a target,
 or two unrelated low-speed protocols, can run at the same time. Cross-lane
 triggers replace ad-hoc GPIO handshakes between those programs.
 
@@ -139,10 +139,16 @@ reload sequence is mandatory.
 
 ## Clock
 
-`info.yaml` lists `clock_hz: 60000000` because the demo board can supply 60 MHz.
-`src/config.json` keeps `CLOCK_PERIOD` at 20 ns (50 MHz) until place-and-route
-timing closure at 16.67 ns is actually measured. This PR does not claim that
-closure.
+The demo board can supply 60 MHz. The hardened constraint is slower.
+
+Place and route of commit `209f9a1` used `CLOCK_PERIOD` 20 ns. On the slow
+corner (`nom_slow_1p08V_125C`) post-route setup slack was -0.862 ns. The
+worst path runs from an SRAM `A_DOUT` pin, through the next-PC logic, into a
+falling-edge address register. That path is a half cycle, so a 20 ns period
+leaves about 10 ns and the measured arrival was 11.536 ns.
+
+`CLOCK_PERIOD` is now 25 ns (40 MHz), and `info.yaml` sets `clock_hz` to
+40000000. That period has not been re-hardened yet. 60 MHz is not claimed.
 
 ## Instruction memory and SRAM plan
 
@@ -164,7 +170,15 @@ The integration follows Tiny Tapeout `ttihp-cmos5l-sram-example`:
 BIST ports tied off. LibreLane loads `librelane_plugin_sram_pdn.py` because
 `tt-gds-action@ttihp27a` runs `tt_tool.py --harden` from the repository root.
 
-No SRAM GDS area or timing numbers are claimed here.
+The `209f9a1` harden routed with 0 detailed-routing DRC errors, then
+`OpenROAD.IRDropReport` stopped with PSM-0069. The shorts sit on the SRAM
+Metal4 obstruction band between `VDD!` and `VDDARRAY!` (die y 77.355 to
+83.475 with the macros flipped at y 3.78). The GDS has no Metal4 in that
+band. LibreLane 3.1.0's power-grid check treats the LEF obstruction as metal.
+`Project.SramPsmView` cuts that obstruction to the GDS Metal4 for the IR-drop
+step only, and `Project.SramPsmRestore` puts the PDK masters back afterwards.
+Power-pin rectangles are not moved. The next harden has not yet confirmed
+that the IR-drop report passes.
 
 ## Pmod requirements
 
