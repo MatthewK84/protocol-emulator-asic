@@ -14,6 +14,8 @@ triggers replace ad-hoc GPIO handshakes between those programs.
 
 ## Block diagram
 
+![Dual-Engine Pin CPU v2 architecture](images/architecture-block-diagram.png)
+
 ```
                  ui_in / host SPI
                         |
@@ -40,6 +42,8 @@ Lane 0 resets to PC 0. Lane 1 resets to PC 128.
 
 ## Pinout
 
+![Tiny Tapeout pinout and host reload](images/pinout-host-reload.png)
+
 | Pin | Name | Role |
 | --- | --- | --- |
 | ui[0] | HOST_SCK | Host serial clock, sampled by the core clock |
@@ -64,6 +68,8 @@ Lane 0 resets to PC 0. Lane 1 resets to PC 128.
 When `ena=0` or `rst_n=0`, all outputs and output enables are driven to 0.
 
 ## 16-bit ISA
+
+![16-bit instruction encoding map](images/isa-encoding-map.png)
 
 Instruction word: `[15:11] opcode`, `[10:0] payload`.
 
@@ -151,11 +157,14 @@ logic runs, and a falling-edge address register captures the result.
 | `075cc91` | 30 ns | +2.132 ns | 13.527 ns |
 
 `CLOCK_PERIOD` is 30 ns, and `info.yaml` sets `clock_hz` to 33333333.
-The `075cc91` harden closed that constraint: 0 setup violations and 0 hold
-violations on all three STA corners. Worst-corner setup slack is +2.132 ns
-on `nom_slow_1p08V_125C`. Worst-corner hold slack is +0.114 ns on
-`nom_fast_1p32V_m40C`. LibreLane also printed a possible-frequency estimate
-of 72.6329 MHz on the slow corner. The claimed hardened clock remains
+The `075cc91` baseline harden closed that constraint: 0 setup violations and 0 hold
+violations on all three STA corners. Worst-corner setup slack on that baseline
+was +2.132 ns on `nom_slow_1p08V_125C`. Worst-corner hold slack was +0.114 ns on
+`nom_fast_1p32V_m40C`. LibreLane printed a possible-frequency estimate
+of 72.6329 MHz on the slow corner for `075cc91`. The later `63b42d5` harden
+again reported 0 setup and 0 hold violations. Its LibreLane possible-frequency
+estimates were 75.7136 MHz slow, 121.0560 MHz typ, and 185.7374 MHz fast.
+Those figures are tool estimates. The claimed hardened clock remains
 33.333333 MHz.
 
 ## Instruction memory and SRAM plan
@@ -199,8 +208,13 @@ were connected. VPWR average drop was `6.73e-06 V` and worst-case drop was
 `1.03e-04 V`. VGND average drop was `6.16e-06 V` and worst-case drop was
 `8.98e-05 V`. Netgen LVS reported `Circuits match uniquely.` and
 `Check for LVS errors clear.` Detailed routing finished with 0 DRC errors.
-The live layout is at
+The live documentation site is
 https://matthewk84.github.io/protocol-emulator-asic/.
+The 3D GDS viewer is
+https://matthewk84.github.io/protocol-emulator-asic/viewer/.
+The `075cc91` IR-drop numbers above are the baseline. The `63b42d5` IR-drop
+report recorded VPWR average 6.12e-06 V, worst 8.84e-05 V, and VGND average
+5.59e-06 V, worst 7.35e-05 V.
 
 ## Pmod requirements
 

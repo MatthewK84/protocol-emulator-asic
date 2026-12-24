@@ -44,8 +44,54 @@ jobs:
   viewer:
     needs: gds
     runs-on: ubuntu-26.04
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     permissions:
-      pages: write # to deploy to Pages
-      id-token: write # to verify the deployment originates from an appropriate source
+      contents: read
+      pages: write
+      id-token: write
     steps:
-      - uses: TinyTapeout/tt-gds-action/viewer@ttihp27a
+      - name: checkout repo
+        uses: actions/checkout@v7
+
+      - name: Download submission artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: tt_submission
+          path: tt_artifacts
+
+      - name: Download GDS render
+        uses: actions/download-artifact@v8
+        with:
+          name: gds_render
+          path: gds_render
+
+      - name: Assemble GitHub Pages
+        run: |
+          PDK_JSON=$(find tt_artifacts -name pdk.json -print -quit)
+          GDS_FILE=$(find tt_artifacts -name '*.gds' -print -quit)
+          OAS_FILE=$(find tt_artifacts -name '*.oas' -print -quit)
+          test -n "$PDK_JSON" && test -n "$GDS_FILE" && test -n "$OAS_FILE"
+          PDK=$(python3 -c 'import json, sys; d=json.load(open(sys.argv[1])); print(d.get("PDK") or d.get("pdk") or "ihp-sg13cmos5l")' "$PDK_JSON")
+          mkdir -p gds_bundle
+          cp "$GDS_FILE" gds_bundle/tinytapeout.gds
+          cp "$OAS_FILE" gds_bundle/tinytapeout.oas
+          cp gds_render/gds_render.png gds_bundle/gds_render.png
+          python3 scripts/build_pages.py --out _site --gds-dir gds_bundle --pdk "$PDK" --check
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          name: github-pages-${{ github.run_attempt }}
+
+      - name: Wait for Pages artifact listing
+        if: github.ref == 'refs/heads/main'
+        run: sleep 10
+
+      - name: Deploy GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}

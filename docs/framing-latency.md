@@ -1,5 +1,7 @@
 # Cut-through framing latency
 
+![Cut-through framing latency timeline](images/framing-latency-timeline.png)
+
 This note is the cycle budget for Dual-Engine Pin CPU v2 pin-to-lane-to-pin
 paths. Architectural stage counts come from the RTL. Cycle totals under
 **Measured RTL cocotb** were taken from `test/test.py` at the hardened
@@ -82,13 +84,18 @@ Clock in the new tests: 30 ns. Each row is min == max over the listed samples.
 At 30 ns, 44 cycles is 1320 ns and 2 cycles is 60 ns. Those times are
 conversions of the measured cycle counts, not separate timing measurements.
 
-Gate-level simulation was not run on this VM. The same pin-level assertions
-are written to run under `GATES=yes`; CI `gl_test` is the hardened-netlist
-check.
+CI gate-level simulation of the merged `63b42d5` netlist, workflow run
+`51652944603`, reported `TESTS=16 PASS=16 FAIL=0 SKIP=0`. The same pin-level
+cut-through assertions passed under `GATES=yes`: TX SOF-to-EOF 44, TX
+SOF-to-SOF 59, RX TRIG_ANY-to-EOF 46, cross-lane 2, pin-forward 6, and
+loopback TX-SOF-to-RX-EOF 48, each with min == max. The `pe_latmon` 47-cycle
+row remains an RTL measurement; the gate-level log did not print the
+hierarchical latmon counters.
 
 ## What this budget does not claim
 
 - `WAIT`-based UART/SPI start detect is data-dependent. Use it for protocol
   edges, not for a fixed tail-latency contract.
-- A full LibreLane harden of this change was not run locally.
+- A full LibreLane harden of this change was not run on the development VM.
+  CI later hardened merge commit `63b42d5`.
 - Hardcaml equivalence is out of scope for this note.

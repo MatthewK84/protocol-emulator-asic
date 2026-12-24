@@ -1,0 +1,77 @@
+/* Dual-Engine Pin CPU v2 documentation console tokens.
+   Hex values live only in this file. */
+
+:root,
+[data-theme="dark"] {
+  --bg-app: #0B0E12;
+  --bg-panel: #11161C;
+  --bg-raised: #171D25;
+  --bg-hover: #1E2530;
+  --bg-selected: #1B2A3D;
+  --border-subtle: #222A35;
+  --border: #2D3643;
+  --border-strong: #3D4757;
+  --text-primary: #E3E7ED;
+  --text-secondary: #A1AAB8;
+  --text-muted: #8992A0;
+  --accent: #4C90F0;
+  --accent-hover: #6AA4F5;
+  --status-ok: #32A467;
+  --status-caution: #E3A008;
+  --status-critical: #EA696D;
+  --cat-1: #6CA6E8;
+  --cat-2: #5AA9E6;
+  --cat-3: #4FB3A9;
+  --cat-4: #C98A5A;
+  --cat-5: #7C93B0;
+  --cat-6: #8A939F;
+  --focus-ring: #4C90F0;
+  --overlay: #0B0E12;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --rail-width: 232px;
+  --header-height: 52px;
+  --metric-size: 20px;
+  --transition: 120ms ease;
+}
+
+[data-theme="light"] {
+  --bg-app: #F2F4F7;
+  --bg-panel: #FFFFFF;
+  --bg-raised: #EEF1F4;
+  --bg-hover: #E6EAEF;
+  --bg-selected: #DCE8F8;
+  --border-subtle: #E1E5EA;
+  --border: #D3D8DE;
+  --border-strong: #B8C0CA;
+  --text-primary: #1C2127;
+  --text-secondary: #4A5361;
+  --text-muted: #5B6775;
+  --accent: #2865BB;
+  --accent-hover: #1F5299;
+  --status-ok: #1B7547;
+  --status-caution: #8B5D00;
+  --status-critical: #BE2E34;
+  --cat-1: #2865BB;
+  --cat-2: #1F6F9A;
+  --cat-3: #1F6F68;
+  --cat-4: #8A5428;
+  --cat-5: #4A5C73;
+  --cat-6: #5B6775;
+  --focus-ring: #2865BB;
+  --overlay: #1C2127;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --transition: 0ms;
+  }
+}
