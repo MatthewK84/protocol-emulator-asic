@@ -1,5 +1,8 @@
 name: test
-on: [push, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 jobs:
   test:
     runs-on: ubuntu-26.04
@@ -13,7 +16,6 @@ jobs:
         shell: bash
         run: sudo apt-get update && sudo apt-get install -y iverilog
 
-      # Set Python up and install cocotb
       - name: Setup python
         uses: actions/setup-python@v7
         with:
@@ -28,7 +30,6 @@ jobs:
           cd test
           make clean
           make
-          # make will return success even if the tests fail, so check results.xml for failed tests
           python -m cocotb_tools.check_results results.xml
 
       - name: Test Summary
@@ -46,3 +47,45 @@ jobs:
             test/tb.fst
             test/results.xml
             test/output/*
+
+  lint:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install Verilator and Icarus
+        run: sudo apt-get update && sudo apt-get install -y verilator iverilog
+
+      - name: Icarus -Wall compile
+        run: |
+          iverilog -g2005 -Wall -I src -o /tmp/pe.vvp \
+            src/project.v src/pe_sync2.v src/pe_fifo.v src/pe_watchdog.v src/pe_alu.v \
+            src/pe_crc.v src/pe_edge_sync.v src/pe_imem.v src/pe_decode.v src/pe_regfile.v \
+            src/pe_trig.v src/pe_lane.v src/host_loader.v src/pe_core.v test/tb.v
+
+      - name: Verilator lint
+        run: |
+          verilator --lint-only -Wall -Wno-DECLFILENAME -I./src \
+            --top-module tt_um_matthewk84_dual_pin_cpu \
+            src/project.v src/pe_sync2.v src/pe_fifo.v src/pe_watchdog.v src/pe_alu.v \
+            src/pe_crc.v src/pe_edge_sync.v src/pe_imem.v src/pe_decode.v src/pe_regfile.v \
+            src/pe_trig.v src/pe_lane.v src/host_loader.v src/pe_core.v
+
+  rust:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Rust fmt, clippy, test
+        working-directory: toolchain
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test

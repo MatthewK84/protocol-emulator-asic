@@ -1,42 +1,63 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+# Dual-Engine Pin CPU
 
-# Tiny Tapeout Verilog Project Template
+Reprogrammable protocol emulator for the
+[Jane Street Protocol Emulator ASIC Competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/)
+on Tiny Tapeout IHP 130 nm CMOS5L, shuttle `ttihp27a`, 8x4 tiles.
 
-- [Read the documentation for project](docs/info.md)
+Deadline: **18 January 2027, 11:59 pm AoE**.
 
-## What is Tiny Tapeout?
+The protocol lives in software. The chip supplies two cycle-exact pin engines,
+a shared 256x16 instruction memory, FIFOs, a cross-lane trigger bus, a
+programmable CRC engine, and edge-sync helpers. UART, SPI, and I2C are example
+programs, not fixed peripherals.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## Quickstart
 
-To learn more and get started, visit https://tinytapeout.com.
+```sh
+# Assemble an example
+cd toolchain
+cargo run -- assemble ../programs/uart_tx.s -o ../programs/uart_tx.hex
+cargo run -- check ../programs/uart_tx.s
+cargo test
 
-## Set up your Verilog project
+# RTL simulation
+cd ../test
+make
+```
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+Host load sequence for the RP2350 demo board:
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+1. Reset the tile.
+2. Read ID `0xD2C2`.
+3. Write the 256 instruction words.
+4. Start the lanes and raise `HOST_RUN`.
 
-## Enable GitHub actions to build the results page
+After `ena=0` the tile loses state. Reload the program before running again.
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+## Status
 
-## Resources
+| Item | Status |
+| --- | --- |
+| RTL, ISA, host loader | Implemented |
+| Rust assembler / checker / simulator | Implemented, zero dependencies |
+| Example programs | UART, SPI modes 0-3, I2C, CRC, cross-lane trigger |
+| cocotb RTL tests | See `docs/verification.md` |
+| Formal FIFO and watchdog BMC | Passed locally |
+| `CLOCK_PERIOD` | 20 ns / 50 MHz until 60 MHz timing is measured |
+| GDS, precheck, GLS | Not run in this PR |
+| FPGA / Vivado | Plan only, no fabricated numbers |
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
+## Documentation
 
-## What next?
+- [Datasheet](docs/info.md)
+- [Architecture and ISA](docs/architecture.md)
+- [Power of Ten matrix](docs/power-of-ten.md)
+- [Verification](docs/verification.md)
+- [Program notes](programs/README.md)
+- [Zybo Z7-20 plan](fpga/zybo-z7-20/README.md)
 
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+## Contest links
+
+- Competition page: https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/
+- Jane Street announcement: https://blog.janestreet.com/protocol-emulator-asic-competition/
+- Shuttle: https://app.tinytapeout.com/shuttles/ttihp27a
