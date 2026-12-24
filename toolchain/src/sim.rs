@@ -28,6 +28,7 @@ pub struct Lane {
     pub ts: u16,
     pub crc: u32,
     pub wd: u32,
+    pub cutthru: bool,
 }
 
 impl Lane {
@@ -53,6 +54,7 @@ impl Lane {
             ts: 0,
             crc: 0,
             wd: 0,
+            cutthru: false,
         }
     }
 }
@@ -278,6 +280,8 @@ impl Machine {
                 let idx = ((instr >> 8) & 7) as u8;
                 if idx == 1 {
                     self.lane[li].jmp_pin = (instr & 3) as u8;
+                } else if idx == 2 {
+                    self.lane[li].cutthru = (instr & 1) != 0;
                 }
                 self.inc_pc(li);
             }
@@ -403,6 +407,9 @@ impl Machine {
             self.inc_pc(li);
         } else if !pull && self.rx_len[li] < FIFO_DEPTH {
             self.push_rx(li);
+            self.inc_pc(li);
+        } else if self.lane[li].cutthru {
+            self.lane[li].tmo = true;
             self.inc_pc(li);
         } else {
             self.load_wd(li);

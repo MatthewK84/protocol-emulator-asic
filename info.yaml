@@ -29,6 +29,7 @@ project:
     - "pe_decode.v"
     - "pe_regfile.v"
     - "pe_trig.v"
+    - "pe_latmon.v"
     - "pe_lane.v"
     - "host_loader.v"
     - "pe_core.v"

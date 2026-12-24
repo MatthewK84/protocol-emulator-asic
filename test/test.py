@@ -3,6 +3,7 @@
 #
 # GLS-safe cocotb tests: only top-level pins are observed.
 
+import os
 from pathlib import Path
 
 import cocotb
@@ -11,6 +12,8 @@ from cocotb.triggers import ClockCycles, RisingEdge, Timer
 
 ROOT = Path(__file__).resolve().parents[1]
 PROG = ROOT / "programs"
+GATES = os.getenv("GATES", "no").lower() == "yes"
+HARDENED_CLOCK_NS = 30
 
 # Host pin map
 SCK = 0
@@ -456,3 +459,278 @@ async def test_watchdog_timeout(dut):
             halted = True
             break
     assert halted, "WAIT did not retire after the watchdog bound"
+
+
+def _uio_bit(dut, bit):
+    oe = int(dut.uio_oe.value)
+    out = int(dut.uio_out.value)
+    return 1 if ((oe >> bit) & 1) and ((out >> bit) & 1) else 0
+
+
+def _assert_zero_jitter(name, samples):
+    assert samples, f"{name}: no samples"
+    lo = min(samples)
+    hi = max(samples)
+    assert lo == hi, f"{name}: jitter min={lo} max={hi} samples={samples}"
+    return lo
+
+
+async def reset_dut_hardened(dut):
+    dut.ena.value = 1
+    dut.ui_in.value = 0x02
+    dut.uio_in.value = 0x00
+    dut.rst_n.value = 0
+    cocotb.start_soon(Clock(dut.clk, HARDENED_CLOCK_NS, unit="ns").start())
+    await ClockCycles(dut.clk, 8)
+    dut.rst_n.value = 1
+    await ClockCycles(dut.clk, 8)
+
+
+def rtl_latmon(dut):
+    if GATES:
+        return None
+    mon = dut.user_project.u_core.u_latmon
+    return {
+        "last": int(mon.last.value),
+        "min": int(mon.min_lat.value),
+        "max": int(mon.max_lat.value),
+        "frames": int(mon.frames.value),
+        "stalls": int(mon.stall_cycles.value),
+        "jitter": int(mon.jitter.value),
+    }
+
+
+@cocotb.test()
+async def test_cutthru_tx_zero_jitter(dut):
+    await reset_dut_hardened(dut)
+    host, _ = await boot_program(dut, "cutthru_tx.hex")
+    await host.start(0x01)
+    await host.run(True)
+
+    sof = []
+    eof = []
+    bits = []
+    cycle = 0
+    prev_sof = 0
+    halted = False
+    for _ in range(800):
+        await RisingEdge(dut.clk)
+        cycle += 1
+        sof_now = _uio_bit(dut, 1)
+        if sof_now and not prev_sof:
+            sof.append(cycle)
+        if (not sof_now) and prev_sof:
+            eof.append(cycle)
+        if sof_now:
+            bits.append(_uio_bit(dut, 0))
+        prev_sof = sof_now
+        if int(dut.uo_out.value) & 0x04:
+            halted = True
+            break
+    assert halted, "cut-through TX did not halt"
+    assert len(sof) == 4, f"expected 4 SOF edges, got {sof}"
+    assert len(eof) == 4, f"expected 4 EOF edges, got {eof}"
+
+    frame_lat = [e - s for s, e in zip(sof, eof)]
+    gaps = [sof[i + 1] - sof[i] for i in range(len(sof) - 1)]
+    frame_cycles = _assert_zero_jitter("TX SOF-to-EOF", frame_lat)
+    gap_cycles = _assert_zero_jitter("TX SOF-to-SOF", gaps)
+    assert frame_cycles == 44, frame_cycles
+    assert gap_cycles == 59, gap_cycles
+    dut._log.info(
+        "MEASURED TX SOF-to-EOF cycles=%d samples=%s SOF-to-SOF=%d samples=%s",
+        frame_cycles,
+        frame_lat,
+        gap_cycles,
+        gaps,
+    )
+
+    mon = rtl_latmon(dut)
+    if mon is not None:
+        dut._log.info("RTL latmon TX %s", mon)
+        assert mon["frames"] >= 4, mon
+        assert mon["min"] == mon["max"], mon
+        assert mon["jitter"] == 0, mon
+        assert mon["stalls"] == 0, mon
+        assert mon["min"] == 47, mon
+
+
+@cocotb.test()
+async def test_cutthru_rx_zero_jitter(dut):
+    latencies = []
+    for run in range(4):
+        await reset_dut_hardened(dut)
+        host, _ = await boot_program(dut, "cutthru_rx.hex")
+        # Hold a stable RX pattern so sampling is independent of WAIT alignment.
+        dut.uio_in.value = 0x01
+        await host.start(0x01)
+        await host.set_bit(RUN, 1)
+        await ClockCycles(dut.clk, 16)
+        start = None
+        done = None
+        cycle = 0
+        await host.set_bit(5, 1)
+        for _ in range(200):
+            await RisingEdge(dut.clk)
+            cycle += 1
+            if start is None and (int(dut.uo_out.value) & 0x40):
+                start = cycle
+            if _uio_bit(dut, 1):
+                done = cycle
+                break
+        await host.set_bit(5, 0)
+        assert start is not None, f"RX run {run}: TRIG_ANY not seen"
+        assert done is not None, f"RX run {run}: EOF pin not seen"
+        latencies.append(done - start)
+    measured = _assert_zero_jitter("RX TRIG_ANY-to-EOF", latencies)
+    assert measured == 46, measured
+    dut._log.info("MEASURED RX TRIG_ANY-to-EOF cycles=%d samples=%s", measured, latencies)
+
+
+@cocotb.test()
+async def test_cutthru_cross_lane_zero_jitter(dut):
+    latencies = []
+    for run in range(4):
+        await reset_dut_hardened(dut)
+        host, _ = await boot_program(dut, "cutthru_xt.hex", mask=0x03)
+        await host.start(0x03)
+        await host.set_bit(RUN, 1)
+        start = None
+        done = None
+        cycle = 0
+        for _ in range(200):
+            await RisingEdge(dut.clk)
+            cycle += 1
+            uo = int(dut.uo_out.value)
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            if start is None and (uo & 0x40):
+                start = cycle
+            if (oe & 0x10) and (out & 0x10):
+                done = cycle
+                break
+        assert start is not None, f"XT run {run}: trigger not seen"
+        assert done is not None, f"XT run {run}: lane 1 P0 did not rise"
+        latencies.append(done - start)
+        mon = rtl_latmon(dut)
+        if mon is not None:
+            dut._log.info("RTL latmon XT run %d %s", run, mon)
+            assert mon["stalls"] == 0, mon
+    measured = _assert_zero_jitter("cross-lane TRIG_ANY-to-L1P0", latencies)
+    assert measured == 2, measured
+    dut._log.info(
+        "MEASURED cross-lane TRIG_ANY-to-L1P0 cycles=%d samples=%s",
+        measured,
+        latencies,
+    )
+
+
+@cocotb.test()
+async def test_cutthru_pin_forward_zero_jitter(dut):
+    latencies = []
+    for run, level in enumerate((1, 0, 1, 0)):
+        await reset_dut_hardened(dut)
+        host, _ = await boot_program(dut, "cutthru_fwd.hex")
+        dut.uio_in.value = 0x02 if level else 0x00  # P1 settled before START
+        await host.start(0x01)
+        await host.set_bit(RUN, 1)
+        await ClockCycles(dut.clk, 16)
+        start = None
+        done = None
+        cycle = 0
+        await host.set_bit(5, 1)
+        for _ in range(80):
+            await RisingEdge(dut.clk)
+            cycle += 1
+            uo = int(dut.uo_out.value)
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            if start is None and (uo & 0x40):
+                start = cycle
+            if (uo & 0x04) and start is not None:
+                done = cycle
+                break
+        await host.set_bit(5, 0)
+        assert start is not None, f"FWD run {run}: trigger not seen"
+        assert done is not None, f"FWD run {run}: lane did not halt"
+        got = 1 if (int(dut.uio_out.value) & 0x01) else 0
+        assert got == level, f"FWD run {run}: P0={got} expected {level}"
+        latencies.append(done - start)
+    measured = _assert_zero_jitter("pin-forward TRIG_ANY-to-HALT", latencies)
+    assert measured == 6, measured
+    dut._log.info(
+        "MEASURED pin-forward TRIG_ANY-to-HALT cycles=%d samples=%s",
+        measured,
+        latencies,
+    )
+
+
+@cocotb.test()
+async def test_cutthru_loopback_zero_jitter(dut):
+    await reset_dut_hardened(dut)
+    host, _ = await boot_program(dut, "cutthru_loop.hex", mask=0x03)
+
+    async def loopback():
+        while True:
+            await RisingEdge(dut.clk)
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            inn = int(dut.uio_in.value)
+            bit = (out & 1) if (oe & 1) else 1
+            if bit:
+                inn |= 0x10
+            else:
+                inn &= ~0x10
+            dut.uio_in.value = inn
+
+    cocotb.start_soon(loopback())
+    await host.start(0x03)
+    await host.run(True)
+
+    tx_sof = []
+    rx_eof = []
+    cycle = 0
+    prev_tx = 0
+    prev_rx = 0
+    halted = False
+    for _ in range(1200):
+        await RisingEdge(dut.clk)
+        cycle += 1
+        tx = _uio_bit(dut, 1)
+        rx = _uio_bit(dut, 5)
+        if tx and not prev_tx:
+            tx_sof.append(cycle)
+        if rx and not prev_rx:
+            rx_eof.append(cycle)
+        prev_tx = tx
+        prev_rx = rx
+        uo = int(dut.uo_out.value)
+        if (uo & 0x0C) == 0x0C:
+            halted = True
+            break
+    assert halted, "cut-through loopback did not halt both lanes"
+    assert len(tx_sof) == 4, f"TX SOF edges {tx_sof}"
+    assert len(rx_eof) == 4, f"RX EOF edges {rx_eof}"
+    tx_gaps = [tx_sof[i + 1] - tx_sof[i] for i in range(3)]
+    rx_gaps = [rx_eof[i + 1] - rx_eof[i] for i in range(3)]
+    path = [r - t for t, r in zip(tx_sof, rx_eof)]
+    tx_gap = _assert_zero_jitter("loop TX SOF-to-SOF", tx_gaps)
+    rx_gap = _assert_zero_jitter("loop RX EOF-to-EOF", rx_gaps)
+    path_lat = _assert_zero_jitter("loop TX-SOF-to-RX-EOF", path)
+    assert tx_gap == 59, tx_gap
+    assert rx_gap == 59, rx_gap
+    assert path_lat == 48, path_lat
+    dut._log.info(
+        "MEASURED loop TX SOF-to-SOF=%d %s RX EOF-to-EOF=%d %s TX-SOF-to-RX-EOF=%d %s",
+        tx_gap,
+        tx_gaps,
+        rx_gap,
+        rx_gaps,
+        path_lat,
+        path,
+    )
+    mon = rtl_latmon(dut)
+    if mon is not None:
+        dut._log.info("RTL latmon loop %s", mon)
+        assert mon["stalls"] == 0, mon
+
