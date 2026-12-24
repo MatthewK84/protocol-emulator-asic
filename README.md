@@ -36,6 +36,9 @@ After `ena=0` the tile loses state. Reload the program before running again.
 
 ## Status
 
+Hardened commit `075cc91` on Tiny Tapeout IHP CMOS5L. Live GDS viewer:
+https://matthewk84.github.io/protocol-emulator-asic/
+
 | Item | Status |
 | --- | --- |
 | RTL, ISA, host loader | Implemented |
@@ -43,9 +46,17 @@ After `ena=0` the tile loses state. Reload the program before running again.
 | Example programs | UART, SPI modes 0-3, I2C, CRC, cross-lane trigger |
 | cocotb RTL tests | See `docs/verification.md` |
 | Formal FIFO and watchdog BMC | Passed locally |
-| `CLOCK_PERIOD` | 30 ns. The 25 ns harden missed slow-corner setup by 0.368 ns |
-| GDS, precheck, GLS | `8b83fc0` passed IR drop and LVS, then failed slow-corner setup. Precheck and GLS have not run |
+| `CLOCK_PERIOD` | 30 ns (`info.yaml` `clock_hz` 33333333). Slow-corner setup slack +2.132 ns |
+| GDS / LibreLane | `075cc91` flow complete, 0 DRT errors, 0 setup violations, 0 hold violations, LVS unique match |
+| Tiny Tapeout precheck | Full IHP-SG13CMOS5L KLayout DRC passed |
+| Gate-level simulation | `TESTS=11 PASS=11 FAIL=0 SKIP=0` |
 | FPGA / Vivado | Plan only, no fabricated numbers |
+| RP2350 hardware bench | Not run |
+| Hardcaml equivalence model | Not run |
+
+The harden finished with non-blocking warnings, including MaxSlew, MaxCap,
+unset `VSRC_LOC_FILES`, and 44 Magic illegal-overlap warnings. Those warnings
+are listed in `docs/verification.md`. LibreLane still printed `Flow complete.`
 
 ## Documentation
 
@@ -55,6 +66,7 @@ After `ena=0` the tile loses state. Reload the program before running again.
 - [Verification](docs/verification.md)
 - [Program notes](programs/README.md)
 - [Zybo Z7-20 plan](fpga/zybo-z7-20/README.md)
+- [GDS viewer](https://matthewk84.github.io/protocol-emulator-asic/)
 
 ## Contest links
 
