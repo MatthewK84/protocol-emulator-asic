@@ -47,7 +47,7 @@ fn collect_labels(
             continue;
         }
         if let Some(rest) = line.strip_prefix(".org") {
-            pc = parse_u16(rest.trim())? as u16;
+            pc = parse_u16(rest.trim())?;
             if pc >= IMEM_WORDS as u16 {
                 return Err(".org address out of range".to_string());
             }
@@ -86,7 +86,7 @@ fn emit(src: &str, labels: &[Label; MAX_LABELS], nlab: usize) -> Result<Image, S
             continue;
         }
         if let Some(rest) = line.strip_prefix(".org") {
-            pc = parse_u16(rest.trim())? as usize;
+            pc = usize::from(parse_u16(rest.trim())?);
             continue;
         }
         if label_def(line).is_some() {
