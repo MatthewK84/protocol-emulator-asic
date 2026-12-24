@@ -1,0 +1,13 @@
+[options]
+mode bmc
+depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_latmon.v
+prep -top pe_latmon
+
+[files]
+../src/pe_latmon.v

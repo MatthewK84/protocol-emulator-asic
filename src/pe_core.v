@@ -48,6 +48,12 @@ module pe_core (
   wire [15:0] ts0, ts1;
   wire [3:0]  tset0, tclr0, tset1, tclr1, trig;
   wire        any_trig;
+  wire        cutthru0, cutthru1, fifo_stall0, fifo_stall1;
+  wire [15:0] lat_last, lat_min, lat_max, lat_frames, lat_stalls;
+  wire        lat_busy, lat_jitter;
+  reg  [1:0]  trig_d;
+  wire        lat_start = trig[0] && !trig_d[0];
+  wire        lat_stop  = trig[1] && !trig_d[1];
 
   reg         run_s;
   reg         step_d;
@@ -71,10 +77,12 @@ module pe_core (
       run_s     <= 1'b0;
       step_d    <= 1'b0;
       cycle_cnt <= 16'd0;
+      trig_d    <= 2'd0;
     end else begin
       run_s     <= ui_sync[3];
       step_d    <= ui_sync[4];
       cycle_cnt <= cycle_cnt + 16'd1;
+      trig_d    <= trig[1:0];
     end
   end
 
@@ -168,6 +176,15 @@ module pe_core (
       .ext_trig(ui_sync[5]), .trig(trig), .any_trig(any_trig)
   );
 
+  pe_latmon u_latmon (
+      .clk(clk), .rst_n(core_rst_n),
+      .start(lat_start), .stop(lat_stop),
+      .fifo_stall(fifo_stall0 || fifo_stall1),
+      .last(lat_last), .min_lat(lat_min), .max_lat(lat_max),
+      .frames(lat_frames), .stall_cycles(lat_stalls),
+      .busy(lat_busy), .jitter(lat_jitter)
+  );
+
   pe_lane #(.RESET_PC(8'd0)) u_lane0 (
       .clk(clk), .rst_n(core_rst_n), .run_en(run_en && fetch_valid),
       .start(start_pulse && lane_mask[0]),
@@ -184,7 +201,8 @@ module pe_core (
       .crc_width(crc_w0), .crc_refin(crc_refin0), .crc_refout(crc_refout0),
       .edge_cfg(edge0),
       .cfg_we(cfg_we && !cfg_lane), .cfg_idx(cfg_idx), .cfg_data(cfg_data),
-      .halted(halt0), .fault(fault0), .tmo_flag(tmo0), .ts_cap(ts0)
+      .halted(halt0), .fault(fault0), .tmo_flag(tmo0), .ts_cap(ts0),
+      .cutthru(cutthru0), .fifo_stall(fifo_stall0)
   );
 
   pe_lane #(.RESET_PC(8'd128)) u_lane1 (
@@ -203,7 +221,8 @@ module pe_core (
       .crc_width(crc_w1), .crc_refin(crc_refin1), .crc_refout(crc_refout1),
       .edge_cfg(edge1),
       .cfg_we(cfg_we && cfg_lane), .cfg_idx(cfg_idx), .cfg_data(cfg_data),
-      .halted(halt1), .fault(fault1), .tmo_flag(tmo1), .ts_cap(ts1)
+      .halted(halt1), .fault(fault1), .tmo_flag(tmo1), .ts_cap(ts1),
+      .cutthru(cutthru1), .fifo_stall(fifo_stall1)
   );
 
   wire [7:0] status_byte = {tmo1, tmo0, host_fault | fault0 | fault1,
@@ -242,9 +261,20 @@ module pe_core (
     end
     if (core_rst_n) begin
       assert (tx0_lvl <= 3'd4);
+      if (cutthru0) begin
+        assert (fifo_stall0 == 1'b0);
+      end
+      if (cutthru1) begin
+        assert (fifo_stall1 == 1'b0);
+      end
+      if (lat_frames >= 16'd1) begin
+        assert (lat_min <= lat_max);
+      end
     end
   end
 `endif
 
-  wire _unused = &{run_s, ui_sync[7:6], pc0, pc1, 1'b0};
+  wire _unused = &{run_s, ui_sync[7:6], pc0, pc1, lat_last, lat_min, lat_max,
+                   lat_frames, lat_busy, lat_jitter, lat_stalls, cutthru0,
+                   cutthru1, 1'b0};
 endmodule

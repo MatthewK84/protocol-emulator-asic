@@ -3,7 +3,8 @@
     ldi wdh, 16
     oe p1, 0
     wait fall p1
-    delay 14
+    ; 2-flop pin sync makes the observed fall late; delay 4 centers the first data bit.
+    delay 4
     ldi cnt, 8
     ldi isr, 0
 bitloop:

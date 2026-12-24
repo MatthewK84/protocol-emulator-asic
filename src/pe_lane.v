@@ -45,7 +45,9 @@ module pe_lane #(
     output reg         halted,
     output reg         fault,
     output reg         tmo_flag,
-    output reg  [15:0] ts_cap
+    output reg  [15:0] ts_cap,
+    output reg         cutthru,
+    output wire        fifo_stall
 );
   `include "pe_isa.vh"
 
@@ -101,6 +103,7 @@ module pe_lane #(
 
   assign local_rst_n = rst_n && !eng_reset;
   assign alu_y = yreg;
+  assign fifo_stall = (state == ST_FIFO);
 
   pe_decode u_dec (
       .instr(instr), .opcode(opcode), .f_rrr(f_rrr), .f_sss(f_sss),
@@ -220,7 +223,7 @@ module pe_lane #(
             else
               npc = pc;
           end else if (opcode == PE_OP_FIFO) begin
-            if ((instr[10] && !tx_empty) || (!instr[10] && !rx_full))
+            if (cutthru || (instr[10] && !tx_empty) || (!instr[10] && !rx_full))
               npc = pc + 8'd1;
             else
               npc = pc;
@@ -346,6 +349,7 @@ module pe_lane #(
       fault         <= 1'b0;
       tmo_flag      <= 1'b0;
       ts_cap        <= 16'd0;
+      cutthru       <= 1'b0;
       tx_pop        <= 1'b0;
       rx_push       <= 1'b0;
       rx_wdata      <= 8'd0;
@@ -372,6 +376,8 @@ module pe_lane #(
       if (cfg_we) begin
         if (cfg_idx == PE_CFG_JMPPIN) begin
           jmp_pin <= cfg_data[1:0];
+        end else if (cfg_idx == PE_CFG_CUTTHRU) begin
+          cutthru <= cfg_data[0];
         end
       end
 
@@ -541,10 +547,16 @@ module pe_lane #(
                   fifo_is_pull <= instr[10];
                   if (instr[10] && !tx_empty) begin
                     tx_pop   <= 1'b1;
+                    tmo_flag <= 1'b0;
                     pc       <= pc + 8'd1;
                   end else if (!instr[10] && !rx_full) begin
                     rx_push  <= 1'b1;
                     rx_wdata <= isr;
+                    tmo_flag <= 1'b0;
+                    pc       <= pc + 8'd1;
+                  end else if (cutthru) begin
+                    // Fail-fast: cut-through framing never queues on FIFO back-pressure.
+                    tmo_flag <= 1'b1;
                     pc       <= pc + 8'd1;
                   end else begin
                     wd_load <= 1'b1;
@@ -625,6 +637,8 @@ module pe_lane #(
                 PE_OP_CFG: begin
                   if (f_rrr == PE_CFG_JMPPIN) begin
                     jmp_pin <= f_imm8[1:0];
+                  end else if (f_rrr == PE_CFG_CUTTHRU) begin
+                    cutthru <= f_imm8[0];
                   end
                   pc <= pc + 8'd1;
                 end
@@ -651,6 +665,10 @@ module pe_lane #(
     if (rst_n && !eng_reset) begin
       assert (state <= ST_SYNC);
       assert (!(halted && (state != ST_HALT) && !start));
+      if (cutthru) begin
+        assert (state != ST_FIFO);
+        assert (fifo_stall == 1'b0);
+      end
     end
     if (!rst_n) begin
       assert (halted == 1'b1);
@@ -660,7 +678,7 @@ module pe_lane #(
 `endif
 
   wire _unused = &{tx_full, wd_remain, crc_raw, es_rise, es_fall, es_ones,
-                   edge_cfg[7:3], rf_rdata, cfg_data[7:2], f_mode2,
+                   edge_cfg[7:3], rf_rdata, cfg_data[7:1], f_mode2,
                    PE_REG_X, PE_REG_Y, PE_REG_CNT, PE_REG_WDL, PE_REG_WDH,
                    PE_ALU_SHL, PE_ALU_SHR, PE_ALU_AND, PE_ALU_OR, PE_ALU_XOR,
                    PE_ALU_ADD, PE_ALU_SUB, PE_ALU_NOT, PE_JMP_TXNE, PE_CRC_READ,

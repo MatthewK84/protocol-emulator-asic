@@ -87,6 +87,7 @@ localparam [2:0] PE_GET_FIFOST = 3'd7;
 // CFG indices in CFG[10:8].
 localparam [2:0] PE_CFG_SHIFTDIR = 3'd0;
 localparam [2:0] PE_CFG_JMPPIN   = 3'd1;
+localparam [2:0] PE_CFG_CUTTHRU  = 3'd2;
 
 localparam [7:0]  PE_IMEM_DEPTH = 8'd255; // last valid address; depth = 256
 localparam [2:0]  PE_FIFO_DEPTH = 3'd4;
