@@ -66,7 +66,7 @@ module host_loader (
   reg [7:0] byte_in;
   reg [7:0] resp;
   reg       load_resp;
-  reg       rd_imem_wait;
+  reg [1:0] rd_imem_wait;
 
   wire sck_rise =  sck && !sck_d;
   wire sck_fall = !sck &&  sck_d;
@@ -174,7 +174,7 @@ module host_loader (
       b4            <= 8'd0;
       b5            <= 8'd0;
       resp          <= 8'd0;
-      rd_imem_wait  <= 1'b0;
+      rd_imem_wait  <= 2'd0;
     end else begin
       imem_we       <= 1'b0;
       cfg_we        <= 1'b0;
@@ -191,12 +191,14 @@ module host_loader (
         byte_idx     <= 3'd0;
         cmd          <= 8'd0;
         resp         <= 8'd0;
-        rd_imem_wait <= 1'b0;
+        rd_imem_wait <= 2'd0;
       end
 
-      if (rd_imem_wait) begin
-        resp         <= imem_rdata[15:8];
-        rd_imem_wait <= 1'b0;
+      if (rd_imem_wait != 2'd0) begin
+        if (rd_imem_wait == 2'd1) begin
+          resp <= imem_rdata[15:8];
+        end
+        rd_imem_wait <= rd_imem_wait - 2'd1;
       end
 
       if (byte_stb && active) begin
@@ -236,7 +238,7 @@ module host_loader (
 
           if ((cmd == PE_H_RD_IMEM) && (byte_idx == 3'd1)) begin
             imem_addr    <= byte_in;
-            rd_imem_wait <= 1'b1;
+            rd_imem_wait <= 2'd2;
             resp         <= 8'd0;
           end else if ((cmd == PE_H_RD_IMEM) && (byte_idx == 3'd2)) begin
             resp <= imem_rdata[7:0];

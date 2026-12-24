@@ -24,6 +24,7 @@ project:
     - "pe_alu.v"
     - "pe_crc.v"
     - "pe_edge_sync.v"
+    - "sram_bb.v"
     - "pe_imem.v"
     - "pe_decode.v"
     - "pe_regfile.v"

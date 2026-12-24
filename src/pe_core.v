@@ -18,7 +18,7 @@ module pe_core (
   wire [7:0]  imem_addr;
   wire [15:0] imem_wdata;
   wire [15:0] imem_rdata_h;
-  wire [7:0]  pc0, pc1;
+  wire [7:0]  pc0, pc1, npc0, npc1;
   wire [15:0] ins0, ins1;
 
   wire        cfg_we, cfg_lane;
@@ -124,9 +124,20 @@ module pe_core (
     end
   end
 
+  wire host_sel = !run_en;
+  reg  fetch_valid;
+  always @(posedge clk) begin
+    if (!core_rst_n || host_sel) begin
+      fetch_valid <= 1'b0;
+    end else begin
+      fetch_valid <= 1'b1;
+    end
+  end
+
   pe_imem u_imem (
-      .clk(clk), .rst_n(core_rst_n), .we(imem_we), .waddr(imem_addr),
-      .wdata(imem_wdata), .raddr0(pc0), .raddr1(pc1), .raddr_h(imem_addr),
+      .clk(clk), .rst_n(core_rst_n), .host_sel(host_sel),
+      .we(imem_we), .waddr(imem_addr),
+      .wdata(imem_wdata), .raddr0(npc0), .raddr1(npc1), .raddr_h(imem_addr),
       .rdata0(ins0), .rdata1(ins1), .rdata_h(imem_rdata_h)
   );
 
@@ -158,11 +169,11 @@ module pe_core (
   );
 
   pe_lane #(.RESET_PC(8'd0)) u_lane0 (
-      .clk(clk), .rst_n(core_rst_n), .run_en(run_en),
+      .clk(clk), .rst_n(core_rst_n), .run_en(run_en && fetch_valid),
       .start(start_pulse && lane_mask[0]),
       .halt_req(halt_pulse && lane_mask[0]),
       .eng_reset(eng_rst_pulse),
-      .instr(ins0), .pc(pc0),
+      .instr(ins0), .pc(pc0), .npc(npc0),
       .pin_in(uio_sync[3:0]), .pin_out(pin_out0), .pin_oe(pin_oe0),
       .tx_empty(tx0_empty), .tx_full(tx0_full), .tx_rdata(tx0_rdata), .tx_pop(tx0_pop),
       .rx_empty(rx0_empty), .rx_full(rx0_full), .rx_push(rx0_push), .rx_wdata(rx0_wdata),
@@ -177,11 +188,11 @@ module pe_core (
   );
 
   pe_lane #(.RESET_PC(8'd128)) u_lane1 (
-      .clk(clk), .rst_n(core_rst_n), .run_en(run_en),
+      .clk(clk), .rst_n(core_rst_n), .run_en(run_en && fetch_valid),
       .start(start_pulse && lane_mask[1]),
       .halt_req(halt_pulse && lane_mask[1]),
       .eng_reset(eng_rst_pulse),
-      .instr(ins1), .pc(pc1),
+      .instr(ins1), .pc(pc1), .npc(npc1),
       .pin_in(uio_sync[7:4]), .pin_out(pin_out1), .pin_oe(pin_oe1),
       .tx_empty(tx1_empty), .tx_full(tx1_full), .tx_rdata(tx1_rdata), .tx_pop(tx1_pop),
       .rx_empty(rx1_empty), .rx_full(rx1_full), .rx_push(rx1_push), .rx_wdata(rx1_wdata),
@@ -235,5 +246,5 @@ module pe_core (
   end
 `endif
 
-  wire _unused = &{run_s, ui_sync[7:6], 1'b0};
+  wire _unused = &{run_s, ui_sync[7:6], pc0, pc1, 1'b0};
 endmodule

@@ -3,6 +3,9 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-26.04
@@ -61,7 +64,7 @@ jobs:
         run: |
           iverilog -g2005 -Wall -I src -o /tmp/pe.vvp \
             src/project.v src/pe_sync2.v src/pe_fifo.v src/pe_watchdog.v src/pe_alu.v \
-            src/pe_crc.v src/pe_edge_sync.v src/pe_imem.v src/pe_decode.v src/pe_regfile.v \
+            src/pe_crc.v src/pe_edge_sync.v src/sram_bb.v src/pe_imem.v src/pe_decode.v src/pe_regfile.v \
             src/pe_trig.v src/pe_lane.v src/host_loader.v src/pe_core.v test/tb.v
 
       - name: Verilator lint
@@ -69,7 +72,7 @@ jobs:
           verilator --lint-only -Wall -Wno-DECLFILENAME -I./src \
             --top-module tt_um_matthewk84_dual_pin_cpu \
             src/project.v src/pe_sync2.v src/pe_fifo.v src/pe_watchdog.v src/pe_alu.v \
-            src/pe_crc.v src/pe_edge_sync.v src/pe_imem.v src/pe_decode.v src/pe_regfile.v \
+            src/pe_crc.v src/pe_edge_sync.v src/sram_bb.v src/pe_imem.v src/pe_decode.v src/pe_regfile.v \
             src/pe_trig.v src/pe_lane.v src/host_loader.v src/pe_core.v
 
   rust:

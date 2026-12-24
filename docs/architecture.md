@@ -128,7 +128,8 @@ Reload after power-down:
 1. Select the tile (`ena=1`) and pulse `rst_n`.
 2. Hold `HOST_RUN` low.
 3. Confirm ID `0xD2C2`.
-4. Write all 256 IMEM words. Unwritten words reset to NOP (`0x0000`).
+4. Write all 256 IMEM words. SRAM contents are undefined after power-up or
+   power-down, so the host must load every word the program uses before START.
 5. Configure CRC and edge-sync if the program uses them.
 6. Push TX bytes, issue ENG_RST, START, then raise `HOST_RUN`.
 
@@ -145,22 +146,25 @@ closure.
 
 ## Instruction memory and SRAM plan
 
-v1 implements the 256x16 memory as a resettable flip-flop array with two lane
-read ports and one host read port. That keeps Icarus, Verilator, and cocotb
-working without a foundry SRAM model.
+The flip-flop 256x16 memory did not route in the 8x4 tile. The instruction
+memory is therefore two `RM_IHPSG13_1P_256x16_c2_bm_bist` macros, one per lane.
+The Tiny Tapeout SRAM example gives the macro size as 236.8 x 118.78 um. Two
+macros placed side by side fit in the 8x4 allocation and leave the rest of the
+tile for logic and routing. Host writes are mirrored into both macros. Host
+reads come from the lane-0 macro while `HOST_RUN` is low.
 
-If synthesis shows the FF array does not fit the 8x4 CMOS5L budget, replace
-`pe_imem` with `RM_IHPSG13_1P_256x16_c2_bm_bist` using the Tiny Tapeout
-`ttihp-cmos5l-sram-example` integration:
+Each macro is single-port and synchronous. Lane fetch presents the next PC,
+and the registered macro output is the instruction for the PC that becomes
+current on that edge. `HOST_RUN` must stay low during load and readback.
+After reset or power-down, SRAM contents are undefined until the host writes
+them. There is no flip-flop shadow of the instruction store.
 
-- Keep the `pe_imem` port list as the module boundary.
-- Instantiate the macro, tie `A_DLY` high, and tie BIST ports off.
-- Add the example `ExtendPowerStripes` LibreLane step so Metal4 stripes power
-  the macro.
-- The macro is single-port, so the replacement needs an arbiter or a second
-  macro if both lanes must fetch every cycle.
+The integration follows Tiny Tapeout `ttihp-cmos5l-sram-example`:
+`Project.ExtendPowerStripes`, the example PDN pitch, `A_DLY` tied high, and
+BIST ports tied off. LibreLane loads `librelane_plugin_sram_pdn.py` because
+`tt-gds-action@ttihp27a` runs `tt_tool.py --harden` from the repository root.
 
-No SRAM area or timing numbers are claimed here.
+No SRAM GDS area or timing numbers are claimed here.
 
 ## Pmod requirements
 

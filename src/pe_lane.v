@@ -14,6 +14,7 @@ module pe_lane #(
     input  wire        eng_reset,
     input  wire [15:0] instr,
     output reg  [7:0]  pc,
+    output reg  [7:0]  npc,
     input  wire [3:0]  pin_in,
     output reg  [3:0]  pin_out,
     output reg  [3:0]  pin_oe,
@@ -182,6 +183,59 @@ module pe_lane #(
       end
     end
   endfunction
+
+  // Prefetch address for the synchronous SRAM. It is the PC that will be
+  // current after this cycle, so the registered SRAM output matches PC.
+  always @(*) begin
+    npc = pc;
+    if (local_rst_n && !halted && run_en && !halt_req && !start) begin
+      case (state)
+        ST_DELAY: npc = (delay_cnt <= 16'd1) ? (pc + 8'd1) : pc;
+        ST_WAIT:  npc = (wait_hit || wd_exp) ? (pc + 8'd1) : pc;
+        ST_FIFO: begin
+          if ((fifo_is_pull && !tx_empty) || (!fifo_is_pull && !rx_full) || wd_exp)
+            npc = pc + 8'd1;
+          else
+            npc = pc;
+        end
+        ST_TRIG: npc = (trig_in[trig_id] || wd_exp) ? (pc + 8'd1) : pc;
+        ST_SYNC: npc = ((!sync_wait_edge || es_any) || wd_exp) ? (pc + 8'd1) : pc;
+        ST_EXEC: begin
+          if (illegal || ((opcode == PE_OP_DELAY) && !instr[10] && (instr[9:8] == 2'd3))) begin
+            npc = pc;
+          end else if (opcode == PE_OP_JMP) begin
+            npc = jmp_take ? f_imm8 : (pc + 8'd1);
+          end else if (opcode == PE_OP_DJNZ) begin
+            npc = (rf_rdata != 8'd1) ? f_imm8 : (pc + 8'd1);
+          end else if (opcode == PE_OP_HALT) begin
+            npc = pc;
+          end else if (opcode == PE_OP_DELAY) begin
+            npc = (delay_value(instr[10:0], xreg, yreg) <= 16'd1) ? (pc + 8'd1) : pc;
+          end else if (opcode == PE_OP_WAIT) begin
+            if (((instr[10:9] == PE_WAIT_LVL)  && (pin_in[instr[8:7]] == instr[6])) ||
+                ((instr[10:9] == PE_WAIT_RISE) &&  pin_in[instr[8:7]] && !pin_prev[instr[8:7]]) ||
+                ((instr[10:9] == PE_WAIT_FALL) && !pin_in[instr[8:7]] &&  pin_prev[instr[8:7]]) ||
+                ((instr[10:9] == PE_WAIT_EDGE) && (pin_in[instr[8:7]] != pin_prev[instr[8:7]])))
+              npc = pc + 8'd1;
+            else
+              npc = pc;
+          end else if (opcode == PE_OP_FIFO) begin
+            if ((instr[10] && !tx_empty) || (!instr[10] && !rx_full))
+              npc = pc + 8'd1;
+            else
+              npc = pc;
+          end else if ((opcode == PE_OP_TRIG) && instr[10]) begin
+            npc = pc;
+          end else if ((opcode == PE_OP_SYNC) && (f_rrr == PE_SYNC_EDGE)) begin
+            npc = pc;
+          end else begin
+            npc = pc + 8'd1;
+          end
+        end
+        default: npc = pc;
+      endcase
+    end
+  end
 
   always @(*) begin
     rf_we    = 1'b0;

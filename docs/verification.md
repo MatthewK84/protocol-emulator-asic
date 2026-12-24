@@ -16,7 +16,7 @@ Commands and outcomes:
 | --- | --- | --- |
 | Icarus compile | `iverilog -g2005 -Wall -I src ...` | Clean compile |
 | Verilator lint | `verilator --lint-only -Wall -Wno-DECLFILENAME ...` | Clean after the Tiny Tapeout filename waiver |
-| cocotb RTL | `cd test && make` | `TESTS=11 PASS=11 FAIL=0 SKIP=0` |
+| cocotb RTL | `cd test && make` | `TESTS=11 PASS=11 FAIL=0 SKIP=0` after the SRAM fetch change |
 | Rust fmt | `cargo fmt --check` | Pass |
 | Rust clippy | `cargo clippy --all-targets -- -D warnings` | Pass |
 | Rust test | `cargo test` | 4 tests passed |
@@ -47,13 +47,14 @@ These are bounded proofs of the leaf modules, not a full-chip proof.
 
 ## What was not run
 
-- Tiny Tapeout GDS / LibreLane place-and-route
+- A passing Tiny Tapeout GDS / LibreLane run of the SRAM version has not been
+  reported yet. The earlier flip-flop memory run failed detailed routing.
 - Tiny Tapeout precheck
 - Gate-level simulation
 - Vivado synthesis or implementation on the Zybo Z7-20
 
-No area, slack, DRC, LVS, GLS, or FPGA benchmark numbers are reported because
-those flows were not executed.
+No area, slack, DRC, LVS, GLS, or FPGA benchmark numbers are reported for the
+SRAM version because that flow has not completed successfully.
 
 ## AI tool use
 

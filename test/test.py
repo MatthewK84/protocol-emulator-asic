@@ -183,8 +183,7 @@ async def test_reload_after_powerdown(dut):
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 8)
     host = Host(dut)
-    # After power-down the program is gone until the host reloads it.
-    assert await host.read_imem(0) == 0
+    # SRAM contents are undefined after a real power-down, so the host reloads.
     await host.write_imem(words)
     assert await host.read_imem(0) == words[0]
 
@@ -284,7 +283,13 @@ async def test_spi_modes(dut):
 
         captured = 0
         seen = 0
-        last_sck = 1 if mode >= 2 else 0
+        idle_sck = 1 if mode >= 2 else 0
+        # Wait until the controller has driven SCK to the mode idle level.
+        for _ in range(200):
+            await RisingEdge(dut.clk)
+            if (int(dut.uio_oe.value) & 0x01) and (((int(dut.uio_out.value) & 0x01) == idle_sck)):
+                break
+        last_sck = idle_sck
         cpha = mode & 1
         for _ in range(2000):
             await RisingEdge(dut.clk)
