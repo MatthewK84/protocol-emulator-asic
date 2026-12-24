@@ -148,9 +148,15 @@ logic runs, and a falling-edge address register captures the result.
 | --- | --- | --- | --- |
 | `209f9a1` | 20 ns | -0.862 ns | 11.536 ns |
 | `8b83fc0` | 25 ns | -0.368 ns | 13.527 ns |
+| `075cc91` | 30 ns | +2.132 ns | 13.527 ns |
 
-`CLOCK_PERIOD` is now 30 ns, and `info.yaml` sets `clock_hz` to 33333333.
-That period has not been re-hardened yet. 60 MHz is not claimed.
+`CLOCK_PERIOD` is 30 ns, and `info.yaml` sets `clock_hz` to 33333333.
+The `075cc91` harden closed that constraint: 0 setup violations and 0 hold
+violations on all three STA corners. Worst-corner setup slack is +2.132 ns
+on `nom_slow_1p08V_125C`. Worst-corner hold slack is +0.114 ns on
+`nom_fast_1p32V_m40C`. LibreLane also printed a possible-frequency estimate
+of 72.6329 MHz on the slow corner. The claimed hardened clock remains
+33.333333 MHz.
 
 ## Instruction memory and SRAM plan
 
@@ -185,6 +191,16 @@ On `8b83fc0`, that IR-drop report said all VPWR and VGND shapes were
 connected. Worst-case drop was 0.123 mV on VPWR and 0.108 mV on VGND. Netgen
 LVS reported that the circuits match uniquely. The harden then stopped
 because slow-corner setup slack was -0.368 ns at 25 ns.
+
+On `075cc91` at 30 ns, `Project.SramPsmView` again cut the SRAM Metal4
+obstruction for the IR-drop step, and `Project.SramPsmRestore` put the PDK
+masters back afterwards. The IR-drop report said all shapes on VPWR and VGND
+were connected. VPWR average drop was `6.73e-06 V` and worst-case drop was
+`1.03e-04 V`. VGND average drop was `6.16e-06 V` and worst-case drop was
+`8.98e-05 V`. Netgen LVS reported `Circuits match uniquely.` and
+`Check for LVS errors clear.` Detailed routing finished with 0 DRC errors.
+The live layout is at
+https://matthewk84.github.io/protocol-emulator-asic/.
 
 ## Pmod requirements
 

@@ -16,6 +16,10 @@ The RP2350 on the Tiny Tapeout demo board loads programs over a Mode-0 SPI-like
 host port on `ui[2:0]` and `uo[0]`. After reset, or after the tile is deselected
 and loses power, the host must reload instruction memory before starting a lane.
 
+The hardened clock is 30 ns (33.333333 MHz). The `075cc91` LibreLane run
+closed setup and hold at that period. The layout viewer is
+https://matthewk84.github.io/protocol-emulator-asic/.
+
 ## How to test
 
 1. Hold `HOST_CS_N` high and pulse `rst_n` low.
@@ -27,7 +31,8 @@ and loses power, the host must reload instruction memory before starting a lane.
 
 The cocotb suite in `test/` performs this sequence for UART, SPI modes 0-3,
 open-drain I2C, CRC, cross-lane triggers, watchdog timeout, and reload after
-`ena=0`.
+`ena=0`. The same 11 tests also passed in gate-level simulation of the
+`075cc91` netlist.
 
 ## External hardware
 
