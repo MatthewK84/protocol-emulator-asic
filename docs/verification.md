@@ -1,5 +1,34 @@
 # Verification
 
+![Silicon metrics for commit 63b42d5](images/silicon-metrics-area-timing.png)
+
+## Tiny Tapeout CI on `63b42d5`
+
+Workflow run [51652944603](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/51652944603)
+hardened merge commit `63b42d583b15c136b9c80eaa00a0e850a6d83886` after PR #21.
+The STA constraint was `CLOCK_PERIOD` 30 ns. Claimed clock remains 33.333333 MHz.
+
+| Job | Duration | Result |
+| --- | --- | --- |
+| `gds` | 20m48s | Flow complete |
+| `precheck` | 6m59s | Precheck passed |
+| `gl_test` | 27m47s | `TESTS=16 PASS=16 FAIL=0 SKIP=0` |
+| `viewer` | 17s | GitHub Pages deploy succeeded |
+
+- Detailed routing finished with 0 violations.
+- Setup and hold checkers reported no violations on all three corners.
+- LibreLane Possible Clock Frequencies, tool estimates only: slow 75.7136 MHz,
+  typ 121.0560 MHz, fast 185.7374 MHz.
+- Post-fill area: fill 950,498.84 um^2, active non-fill 248,455.42 um^2 (20.7%).
+- IR-drop after `Project.SramPsmView`: VPWR worst 8.84e-05 V, VGND worst 7.35e-05 V,
+  total power 3.43e-03 W, corner `nom_typ_1p20V_25C`.
+- MaxSlew: 10 violators on `nom_slow_1p08V_125C`. MaxCap: 3 violators on all corners.
+- Gate-level cut-through measurements matched the RTL min == max cycle counts
+  44 / 59 / 46 / 2 / 6 / 48.
+
+Documentation site: https://matthewk84.github.io/protocol-emulator-asic/
+3D viewer: https://matthewk84.github.io/protocol-emulator-asic/viewer/
+
 ## What was run
 
 Local environment used for the RTL, formal, and Rust checks:
@@ -23,7 +52,7 @@ Commands and outcomes:
 | Formal FIFO | `sby -f formal/fifo.sby` | PASS, BMC depth 20 |
 | Formal watchdog | `sby -f formal/watchdog.sby` | PASS, BMC depth 20 |
 
-## Tiny Tapeout CI on `075cc91`
+## Tiny Tapeout CI on `075cc91` baseline
 
 Workflow run [51626418068](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/51626418068)
 hardened commit `075cc919eb1587b0f8431121b0465ba2c1665390` with LibreLane 3.1.0
@@ -96,10 +125,25 @@ cocotb 2.1.0 on Icarus Verilog 13.0, `-DGL_TEST` netlist from this harden:
 
 These are warnings. LibreLane still printed `Flow complete.`
 
+On the `63b42d5` run:
+
 - `Checker.MaxSlewViolations`: Max Slew violations on `nom_slow_1p08V_125C`
-  (24 violators in the post-PnR STA summary).
-- `Checker.MaxCapViolations`: Max Cap violations on `nom_fast_1p32V_m40C`,
-  `nom_slow_1p08V_125C`, and `nom_typ_1p20V_25C` (4 violators overall).
+  (10 violators).
+- `Checker.MaxCapViolations`: Max Cap violations on all three corners
+  (3 violators).
+- `'VSRC_LOC_FILES' was not given a value`.
+- `44 Magic Illegal Overlap errors found.`
+- `PNR_SDC_FILE` and `SIGNOFF_SDC_FILE` were unset.
+- Early `GeneratePDN` PSM-0038 / PSM-0039 / PSM-0069 warnings and 13971
+  power-grid violations. The later IR-drop report after the SRAM PSM view
+  said VPWR and VGND were fully connected.
+- KLayout and Magic DRC counts were not reported because those steps were
+  skipped. Precheck supplied the KLayout DRC result.
+
+On the `075cc91` baseline:
+
+- `Checker.MaxSlewViolations`: 24 violators on `nom_slow_1p08V_125C`.
+- `Checker.MaxCapViolations`: 4 violators overall.
 - The same STA summary also lists 4 max-fanout violators. Fanout did not
   appear as a separate flow-warning banner.
 - `'VSRC_LOC_FILES' was not given a value`, which may make IR-drop analysis
@@ -133,6 +177,9 @@ The suite is pin-level and GLS-safe under `-DGL_TEST`:
 
 ## Formal properties
 
+`formal/latmon.sby` exists for the latency monitor. This file records local
+PASS results for FIFO and watchdog BMC only.
+
 - FIFO count stays within 0..4; empty and full match the count; reset clears it.
 - Watchdog count stays within 0..65536; reset clears it.
 
@@ -152,7 +199,9 @@ No FPGA benchmark numbers are reported.
 Jane Street asks entrants to describe AI assistance. This repository was
 implemented with the Cursor/Grok coding agent. The agent wrote RTL, the Rust
 toolchain, tests, and documentation, then ran the local checks listed above.
-The `075cc91` GDS, precheck, gate-level, and viewer numbers in this file were
-read from that commit's GitHub Actions logs and the matching run artifacts.
+The `075cc91` and `63b42d5` GDS, precheck, gate-level, and viewer numbers in
+this file were read from those commits' GitHub Actions logs and the matching
+run artifacts. The documentation graphics and Pages site were also produced
+with the same agent.
 Human review is still required before a shuttle submission, especially for
 the remaining MaxSlew / MaxCap warnings and silicon bring-up.

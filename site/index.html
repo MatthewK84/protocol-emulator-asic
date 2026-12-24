@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual-Engine Pin CPU v2 datasheet</title>
+  <meta name="description" content="Operator datasheet for the Dual-Engine Pin CPU v2 protocol emulator on Tiny Tapeout IHP 130 nm CMOS5L.">
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/site.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="rail" aria-label="Section navigation">
+      <p class="brand">Dual-Engine Pin CPU v2<span>ttihp27a · IHP CMOS5L · 8x4</span></p>
+      <nav class="nav" id="rail-nav"></nav>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <h1 id="view-title">Overview</h1>
+        <div class="top-actions">
+          <a class="btn" href="./viewer/">3D GDS viewer</a>
+          <button class="btn" id="theme-toggle" type="button">Light theme</button>
+        </div>
+      </header>
+      <div class="mobile-tabs" id="mobile-tabs" aria-label="Section tabs"></div>
+      <main>
+        <noscript>
+          <p class="note">JavaScript is off. Section links still work as in-page anchors. Interactive filters need JavaScript.</p>
+        </noscript>
+
+        <section class="section" id="overview" data-title="Overview">
+          <h2>Overview</h2>
+          <p class="lede">Reprogrammable dual-lane pin CPU for cycle-exact protocol emulation. The protocol lives in a 256x16 instruction stream. Silicon supplies pin, timing, FIFO, CRC, trigger, and edge-sync primitives.</p>
+          <div class="metrics" id="overview-metrics"></div>
+          <div class="links">
+            <a class="btn" href="./viewer/">3D GDS viewer</a>
+            <a class="btn" href="https://github.com/MatthewK84/protocol-emulator-asic">GitHub repository</a>
+            <a class="btn" href="https://github.com/MatthewK84/protocol-emulator-asic/tree/main/docs">docs/</a>
+            <a class="btn" href="https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/">Competition page</a>
+            <a class="btn" href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street announcement</a>
+          </div>
+          <div class="panel">
+            <h3>Jane Street alignment</h3>
+            <p>The contest asks for a protocol emulator, not a fixed UART/SPI/I2C peripheral. This design keeps framing cycle-exact in software, measures zero-jitter cut-through paths, and leaves Hardcaml equivalence as open issues #6 through #8. Deadline: 18 January 2027, 23:59 AoE. Countdown: <span id="countdown" class="mono">computing</span>.</p>
+          </div>
+          <figure class="figure">
+            <img src="assets/images/die-floorplan-annotated.png" alt="Annotated floorplan of the Dual-Engine Pin CPU v2 die" data-zoom>
+            <figcaption>Annotated floorplan from the live 63b42d5 GDS render. SRAM macros sit at the bottom left. Active logic sits above them. The right half is mostly fill.</figcaption>
+          </figure>
+        </section>
+
+        <section class="section" id="silicon" data-title="Silicon and Floorplan" hidden>
+          <h2>Silicon and Floorplan</h2>
+          <div class="toolbar">
+            <button class="chip" type="button" data-die="clean" aria-pressed="false">Clean render</button>
+            <button class="chip" type="button" data-die="annotated" aria-pressed="true">Annotated floorplan</button>
+          </div>
+          <figure class="figure">
+            <img id="die-image" src="assets/images/die-floorplan-annotated.png" alt="Die floorplan" data-zoom>
+            <figcaption>Tap or click the image to zoom. Die box 1724.16 x 710.64 um, 8x4 tiles, 1,225,257 um^2.</figcaption>
+          </figure>
+          <h3>63b42d5 versus 075cc91</h3>
+          <div class="table-wrap"><table id="run-table"></table></div>
+          <h3>Post-fill cell area, 63b42d5</h3>
+          <figure class="figure">
+            <img src="assets/images/silicon-metrics-area-timing.png" alt="Cell area breakdown and LibreLane tool frequency estimates" data-zoom>
+            <figcaption>Left: post-fill area starting at zero. Right: LibreLane Possible Clock Frequencies, labeled as a tool estimate. Claimed clock remains 30 ns / 33.333333 MHz.</figcaption>
+          </figure>
+          <div class="table-wrap"><table id="cell-table"></table></div>
+          <h3>PVT corners</h3>
+          <p class="note">Possible Clock Frequencies are LibreLane tool estimates. They are not the claimed hardened clock.</p>
+          <div class="table-wrap"><table id="pvt-table"></table></div>
+          <h3>IR drop, nom_typ_1p20V_25C, post-PSM-view</h3>
+          <div class="table-wrap"><table id="ir-table"></table></div>
+          <div class="panel">
+            <h3>SRAM PSM workaround</h3>
+            <p>LibreLane 3.1.0 treats the SRAM LEF Metal4 obstruction as metal. Project.SramPsmView cuts that obstruction to the GDS Metal4 for the IR-drop step only. Project.SramPsmRestore puts the PDK masters back afterwards. Project.ExtendPowerStripes follows the Tiny Tapeout CMOS5L SRAM example.</p>
+          </div>
+          <h3>Non-blocking warnings, run 51652944603</h3>
+          <p>LibreLane still printed Flow complete. These warnings did not fail the flow.</p>
+          <div class="table-wrap"><table id="warn-table"></table></div>
+        </section>
+
+        <section class="section" id="architecture" data-title="Architecture" hidden>
+          <h2>Architecture</h2>
+          <figure class="figure">
+            <img src="assets/images/architecture-block-diagram.png" alt="Architecture block diagram" data-zoom>
+            <figcaption>ui_in / uio through pe_sync2, host_loader, shared pe_imem, two pe_lane instances, pe_trig, and pe_latmon.</figcaption>
+          </figure>
+          <div class="panel">
+            <h3>Pipeline and isolation</h3>
+            <p>Each lane owns one SRAM port, so dual-lane fetch has no port contention. Host writes are mirrored. Host reads come from the lane-0 macro while HOST_RUN is low. Macro inputs are registered on the falling edge. Lane 0 resets to PC 0. Lane 1 resets to PC 128.</p>
+            <p>ena=0 or rst_n=0 drives all outputs and output enables to 0. SRAM contents are undefined after power-down. The host must reload IMEM before START.</p>
+          </div>
+          <h3>Verilog inventory from info.yaml</h3>
+          <div class="table-wrap"><table id="module-table"></table></div>
+        </section>
+
+        <section class="section" id="isa" data-title="16-bit ISA Reference" hidden>
+          <h2>16-bit ISA Reference</h2>
+          <figure class="figure">
+            <img src="assets/images/isa-encoding-map.png" alt="16-bit instruction encoding map" data-zoom>
+            <figcaption>Opcode [15:11], payload [10:0], parsed from src/pe_isa.vh and src/pe_decode.v.</figcaption>
+          </figure>
+          <div class="toolbar">
+            <input id="isa-search" type="search" placeholder="Search mnemonic, opcode, field" aria-label="Search ISA">
+            <select id="isa-class" aria-label="Filter ISA class">
+              <option value="">All classes</option>
+            </select>
+          </div>
+          <div class="table-wrap"><table id="isa-table"></table></div>
+          <h3>CFG indices</h3>
+          <div class="table-wrap"><table id="cfg-table"></table></div>
+          <h3>Host register map</h3>
+          <div class="table-wrap"><table id="host-table"></table></div>
+        </section>
+
+        <section class="section" id="pinout" data-title="Pinout and Host Loader" hidden>
+          <h2>Pinout and Host Loader</h2>
+          <figure class="figure">
+            <img src="assets/images/pinout-host-reload.png" alt="Pinout and RP2350 reload sequence" data-zoom>
+            <figcaption>24-pin Tiny Tapeout digital interface and the four-step power-down reload flow.</figcaption>
+          </figure>
+          <div class="toolbar" id="pin-filters"></div>
+          <div class="table-wrap"><table id="pin-table"></table></div>
+          <div class="panel">
+            <h3>RP2350 reload sequence</h3>
+            <p>1. ena=0 loses tile state. 2. Select the tile and pulse rst_n. 3. Read ID 0xD2C2. 4. Write all 256 IMEM words. 5. START and raise HOST_RUN. HOST_SCK must be slower than clk.</p>
+            <p>ASIC pins are digital 3.3 V. I2C needs external Pmod pull-ups. USB and 10BASE-T need an external transceiver. Zybo Z7-20 work is a plan only; no Vivado numbers are reported.</p>
+          </div>
+        </section>
+
+        <section class="section" id="latency" data-title="Framing Latency" hidden>
+          <h2>Framing Latency</h2>
+          <figure class="figure">
+            <img src="assets/images/framing-latency-timeline.png" alt="Cut-through framing latency timeline" data-zoom>
+            <figcaption>Measured min == max cycle counts at the hardened 30 ns clock. Times are cycle counts times the selected period.</figcaption>
+          </figure>
+          <div class="panel">
+            <h3>Cycle to time calculator</h3>
+            <div class="toolbar">
+              <label>Clock period (ns) <input id="clk-ns" type="number" min="1" step="0.1" value="30"></label>
+              <label>What-if clock
+                <select id="clk-whatif">
+                  <option value="30">30 ns hardened default</option>
+                  <option value="25">25 ns theoretical scaling only</option>
+                  <option value="20">20 ns theoretical scaling only</option>
+                  <option value="16.666">16.667 ns theoretical scaling only</option>
+                </select>
+              </label>
+            </div>
+            <p class="note">What-if clocks are theoretical scaling only, not claimed clock. Claimed hardened clock is 30 ns / 33.333333 MHz.</p>
+            <div class="table-wrap"><table id="lat-table"></table></div>
+          </div>
+          <h3>Pin-to-lane-to-pin pipeline</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Stage</th><th>Module</th><th class="num">Cycles</th><th>Anchor</th></tr></thead>
+              <tbody>
+                <tr><td>Board pin capture</td><td class="mono">pe_sync2</td><td class="num">2</td><td>src/pe_sync2.v</td></tr>
+                <tr><td>RUN to first execute</td><td class="mono">pe_core fetch_valid</td><td class="num">1</td><td>src/pe_core.v</td></tr>
+                <tr><td>Decode</td><td class="mono">pe_decode</td><td class="num">0</td><td>combinational</td></tr>
+                <tr><td>Execute</td><td class="mono">pe_lane ST_EXEC</td><td class="num">1</td><td>src/pe_lane.v</td></tr>
+                <tr><td>Pin drive</td><td class="mono">uio_out / uio_oe</td><td class="num">0</td><td>combinational from registered pins</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>Variable-latency hazards</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Hazard</th><th>Why latency varies</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">WAIT</td><td>Retires on the pin event or watchdog expiry</td></tr>
+                <tr><td class="mono">DELAY X / {Y,X}</td><td>Count comes from a register</td></tr>
+                <tr><td class="mono">FIFO back-pressure</td><td>Default PUSH/PULL enters ST_FIFO when blocked</td></tr>
+                <tr><td class="mono">TRIG WAIT</td><td>Depends on when the other lane or EXT_TRIG raises the line</td></tr>
+                <tr><td class="mono">SYNC EDGE</td><td>Waits for pe_edge_sync</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="panel">
+            <h3>CFG 2 cut-through and watchdog arming</h3>
+            <p>CFG index 2 sets cutthru. A blocked PUSH/PULL then retires in one cycle with tmo_flag set and never enters ST_FIFO. pe_watchdog arms only after load, so reset count 0 is not treated as expired.</p>
+          </div>
+        </section>
+
+        <section class="section" id="programs" data-title="Programs and Toolchain" hidden>
+          <h2>Programs and Toolchain</h2>
+          <div class="toolbar">
+            <select id="prog-select" aria-label="Select assembly program"></select>
+            <button class="btn" id="copy-asm" type="button">Copy source</button>
+          </div>
+          <p id="prog-meta" class="mono"></p>
+          <pre class="asm" id="prog-src" tabindex="0"></pre>
+          <div class="panel">
+            <h3>Rust toolchain, zero dependencies</h3>
+            <pre class="asm">cd toolchain
+cargo run -- assemble ../programs/uart_tx.s -o ../programs/uart_tx.hex
+cargo run -- check ../programs/uart_tx.s
+cargo run -- disasm ../programs/uart_tx.hex
+cargo run -- sim ../programs/uart_tx.hex
+cargo test</pre>
+          </div>
+        </section>
+
+        <section class="section" id="verify" data-title="Verification and Power of Ten" hidden>
+          <h2>Verification and Power of Ten</h2>
+          <div class="table-wrap"><table id="verify-table"></table></div>
+          <h3>Formal bounded BMC</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Job</th><th>Mode</th><th>Depth</th><th>Status</th><th>Note</th></tr></thead>
+              <tbody>
+                <tr><td class="mono">formal/fifo.sby</td><td>BMC</td><td class="num">20</td><td><span class="status ok"><span class="dot"></span>PASS</span></td><td>docs/verification.md local run</td></tr>
+                <tr><td class="mono">formal/watchdog.sby</td><td>BMC</td><td class="num">20</td><td><span class="status ok"><span class="dot"></span>PASS</span></td><td>docs/verification.md local run</td></tr>
+                <tr><td class="mono">formal/latmon.sby</td><td>BMC</td><td class="num">20</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td><td>Job file exists. No recorded PASS in docs/verification.md</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>What was not run</h3>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Check</th><th>Status</th></tr></thead>
+              <tbody>
+                <tr><td>Vivado synthesis on Zybo Z7-20</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
+                <tr><td>Physical RP2350 demo-board bench</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
+                <tr><td>Hardcaml equivalence model</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
+                <tr><td>Yosys EQY</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <h3>NASA/JPL Power of Ten</h3>
+          <div class="table-wrap"><table id="pot-table"></table></div>
+          <div class="panel">
+            <h3>AI tool use</h3>
+            <p>This repository was implemented with the Cursor/Grok coding agent. The agent wrote RTL, the Rust toolchain, tests, documentation, and this Pages site. Silicon numbers for 63b42d5 were read from workflow run 51652944603. Human review is still required before shuttle submission, especially for MaxSlew / MaxCap warnings and hardware bring-up.</p>
+          </div>
+        </section>
+
+        <section class="section" id="roadmap" data-title="Roadmap" hidden>
+          <h2>Roadmap (#3-#19)</h2>
+          <figure class="figure">
+            <img src="assets/images/roadmap-submission-track.png" alt="Submission milestone track" data-zoom>
+            <figcaption>Completed merges on main, open issues #3 through #19, and the 18 January 2027 23:59 AoE deadline.</figcaption>
+          </figure>
+          <div class="toolbar" id="road-filters"></div>
+          <div class="table-wrap"><table id="road-table"></table></div>
+          <h3>Completed milestones</h3>
+          <div class="table-wrap"><table id="done-table"></table></div>
+        </section>
+
+        <section class="section" id="downloads" data-title="3D GDS Viewer and Downloads" hidden>
+          <h2>3D GDS Viewer and Downloads</h2>
+          <p>The live viewer opens the Tiny Tapeout 3D GDS tool with PDK ihp-sg13cmos5l and the hardened OASIS model.</p>
+          <div class="links">
+            <a class="btn" href="./viewer/">Open ./viewer/</a>
+            <a class="btn" href="./tinytapeout.oas">Download tinytapeout.oas</a>
+            <a class="btn" href="./tinytapeout.gds">Download tinytapeout.gds</a>
+            <a class="btn" href="./gds_render.png">Download gds_render.png</a>
+          </div>
+          <figure class="figure">
+            <img src="assets/images/die-render-clean.png" alt="Clean die render" data-zoom>
+            <figcaption>Clean RGB export of the public gds_render.png from the 63b42d5 harden.</figcaption>
+          </figure>
+        </section>
+      </main>
+      <footer class="footer">
+        Dual-Engine Pin CPU v2 · claimed clock 30 ns / 33.333333 MHz · verified commit 63b42d5 · no analytics · system fonts only
+      </footer>
+    </div>
+  </div>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image zoom">
+    <img id="lightbox-img" alt="" hidden>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

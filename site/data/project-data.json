@@ -1,0 +1,1118 @@
+{
+  "generated_from": [
+    "info.yaml",
+    "src/pe_isa.vh",
+    "src/pe_host.vh",
+    "programs/*.s",
+    "src/*.v line counts",
+    "verified 63b42d5 metrics, workflow run 51652944603"
+  ],
+  "project": {
+    "title": "Dual-Engine Pin CPU",
+    "author": "Matthew Kolakowski",
+    "discord": "",
+    "description": "Reprogrammable dual-lane pin CPU for cycle-exact protocol emulation",
+    "language": "Verilog",
+    "clock_hz": "33333333",
+    "tiles": "8x4",
+    "top_module": "tt_um_matthewk84_dual_pin_cpu"
+  },
+  "top_module": "tt_um_matthewk84_dual_pin_cpu",
+  "clock_hz": 33333333,
+  "clock_period_ns": 30.0,
+  "tiles": "8x4",
+  "id_magic": "0xD2C2",
+  "deadline": "18 January 2027, 23:59 AoE",
+  "repo": "https://github.com/MatthewK84/protocol-emulator-asic",
+  "pages": "https://matthewk84.github.io/protocol-emulator-asic/",
+  "viewer": "https://matthewk84.github.io/protocol-emulator-asic/viewer/",
+  "modules": [
+    {
+      "file": "src/project.v",
+      "lines": 67,
+      "role": "Tiny Tapeout top. Synchronizes ui_in/uio_in and instantiates pe_core."
+    },
+    {
+      "file": "src/pe_sync2.v",
+      "lines": 39,
+      "role": "Two-flop synchronizer for asynchronous board inputs."
+    },
+    {
+      "file": "src/pe_fifo.v",
+      "lines": 86,
+      "role": "Depth-4, 8-bit FIFO. Overflow and underflow are ignored."
+    },
+    {
+      "file": "src/pe_watchdog.v",
+      "lines": 56,
+      "role": "16-bit stall bound. Arms only after load. Zero means 65536 cycles."
+    },
+    {
+      "file": "src/pe_alu.v",
+      "lines": 36,
+      "role": "Combinational 8-bit ALU. Shift amount 0 is treated as 1."
+    },
+    {
+      "file": "src/pe_crc.v",
+      "lines": 82,
+      "role": "Programmable bit-serial CRC/LFSR, width 1..32, optional reflect."
+    },
+    {
+      "file": "src/pe_edge_sync.v",
+      "lines": 98,
+      "role": "Edge, NRZI, stuff, Manchester, and majority helpers."
+    },
+    {
+      "file": "src/sram_bb.v",
+      "lines": 38,
+      "role": "Black-box declaration of the IHP SRAM macro for synthesis and lint."
+    },
+    {
+      "file": "src/pe_imem.v",
+      "lines": 99,
+      "role": "Two 256x16 SRAM macros. Falling-edge address registers."
+    },
+    {
+      "file": "src/pe_decode.v",
+      "lines": 35,
+      "role": "Static field decode of one 16-bit instruction word."
+    },
+    {
+      "file": "src/pe_regfile.v",
+      "lines": 86,
+      "role": "Eight 8-bit registers. Synchronous write, async read."
+    },
+    {
+      "file": "src/pe_trig.v",
+      "lines": 42,
+      "role": "Four-line cross-lane trigger bus. SET holds until CLR."
+    },
+    {
+      "file": "src/pe_latmon.v",
+      "lines": 100,
+      "role": "Counts cycles from trigger 0 rising to trigger 1 rising."
+    },
+    {
+      "file": "src/pe_lane.v",
+      "lines": 687,
+      "role": "One cycle-exact pin engine. Rule 4 exception for the execute case."
+    },
+    {
+      "file": "src/host_loader.v",
+      "lines": 335,
+      "role": "Mode-0 MSB-first SPI host loader. Illegal opcodes set sticky fault."
+    },
+    {
+      "file": "src/pe_core.v",
+      "lines": 280,
+      "role": "Shared IMEM, host loader, trigger bus, FIFOs, cycle counter, two lanes."
+    }
+  ],
+  "pins": [
+    {
+      "pin": "ui[0]",
+      "name": "HOST_SCK",
+      "group": "Host"
+    },
+    {
+      "pin": "ui[1]",
+      "name": "HOST_CS_N",
+      "group": "Host"
+    },
+    {
+      "pin": "ui[2]",
+      "name": "HOST_MOSI",
+      "group": "Host"
+    },
+    {
+      "pin": "ui[3]",
+      "name": "HOST_RUN",
+      "group": "Host"
+    },
+    {
+      "pin": "ui[4]",
+      "name": "HOST_STEP",
+      "group": "Host"
+    },
+    {
+      "pin": "ui[5]",
+      "name": "EXT_TRIG",
+      "group": "Trigger"
+    },
+    {
+      "pin": "ui[6]",
+      "name": "SPARE_IN0",
+      "group": "Spare"
+    },
+    {
+      "pin": "ui[7]",
+      "name": "SPARE_IN1",
+      "group": "Spare"
+    },
+    {
+      "pin": "uo[0]",
+      "name": "HOST_MISO",
+      "group": "Host"
+    },
+    {
+      "pin": "uo[1]",
+      "name": "HOST_READY",
+      "group": "Host"
+    },
+    {
+      "pin": "uo[2]",
+      "name": "L0_HALTED",
+      "group": "Status"
+    },
+    {
+      "pin": "uo[3]",
+      "name": "L1_HALTED",
+      "group": "Status"
+    },
+    {
+      "pin": "uo[4]",
+      "name": "L0_RX_READY",
+      "group": "Status"
+    },
+    {
+      "pin": "uo[5]",
+      "name": "L1_RX_READY",
+      "group": "Status"
+    },
+    {
+      "pin": "uo[6]",
+      "name": "TRIG_ANY",
+      "group": "Trigger"
+    },
+    {
+      "pin": "uo[7]",
+      "name": "HEARTBEAT",
+      "group": "Status"
+    },
+    {
+      "pin": "uio[0]",
+      "name": "L0_P0",
+      "group": "Lane 0"
+    },
+    {
+      "pin": "uio[1]",
+      "name": "L0_P1",
+      "group": "Lane 0"
+    },
+    {
+      "pin": "uio[2]",
+      "name": "L0_P2",
+      "group": "Lane 0"
+    },
+    {
+      "pin": "uio[3]",
+      "name": "L0_P3",
+      "group": "Lane 0"
+    },
+    {
+      "pin": "uio[4]",
+      "name": "L1_P0",
+      "group": "Lane 1"
+    },
+    {
+      "pin": "uio[5]",
+      "name": "L1_P1",
+      "group": "Lane 1"
+    },
+    {
+      "pin": "uio[6]",
+      "name": "L1_P2",
+      "group": "Lane 1"
+    },
+    {
+      "pin": "uio[7]",
+      "name": "L1_P3",
+      "group": "Lane 1"
+    }
+  ],
+  "opcodes": [
+    {
+      "opcode": "0x0",
+      "mnemonic": "NOP",
+      "class": "control",
+      "fields": "payload 0",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x1",
+      "mnemonic": "SET",
+      "class": "pin",
+      "fields": "[10:9] pin, [8] value",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x2",
+      "mnemonic": "OUT",
+      "class": "pin",
+      "fields": "[10:9] pin, [8] 0=LSB / 1=MSB, shifts OSR",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x3",
+      "mnemonic": "OE",
+      "class": "pin",
+      "fields": "[10:9] pin, [8] output enable",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x4",
+      "mnemonic": "IN",
+      "class": "pin",
+      "fields": "[10:9] pin, [8] direction, shifts ISR",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x5",
+      "mnemonic": "WAIT",
+      "class": "pin",
+      "fields": "[10:9] mode, [8:7] pin, [6] polarity; timeout from WDH:WDL",
+      "cycles": "1 if already true, else stall until event or watchdog",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x6",
+      "mnemonic": "DELAY",
+      "class": "timing",
+      "fields": "[7:0] count, or [9:8]=1 for X, 2 for {Y,X}; [10] side-set",
+      "cycles": "N cycles, N from immediate or register",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x7",
+      "mnemonic": "LDI",
+      "class": "data",
+      "fields": "[10:8] register, [7:0] immediate",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x8",
+      "mnemonic": "MOV",
+      "class": "data",
+      "fields": "[10:8] dest, [7:5] source",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x9",
+      "mnemonic": "ALU",
+      "class": "data",
+      "fields": "[10:8] op, [7:5] register, [4:0] immediate",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0xA",
+      "mnemonic": "JMP",
+      "class": "control",
+      "fields": "[10:8] condition, [7:0] address",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0xB",
+      "mnemonic": "DJNZ",
+      "class": "control",
+      "fields": "[10:8] register, [7:0] address",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0xC",
+      "mnemonic": "FIFO",
+      "class": "host",
+      "fields": "[10] 0=PUSH ISR to RX, 1=PULL TX to OSR",
+      "cycles": "1 if ready or cutthru, else stall",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0xD",
+      "mnemonic": "TRIG",
+      "class": "trigger",
+      "fields": "[10] 0=set/clear, 1=wait; [9:8] id; [7] clear",
+      "cycles": "1 for set/clear; WAIT stalls until line or watchdog",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0xE",
+      "mnemonic": "CRC",
+      "class": "crc",
+      "fields": "[10:9] init / step ACC / step pin / read",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0xF",
+      "mnemonic": "TSCAP",
+      "class": "timing",
+      "fields": "capture the 16-bit cycle counter",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x10",
+      "mnemonic": "SYNC",
+      "class": "sync",
+      "fields": "[10:8] mode, [1:0] pin",
+      "cycles": "1, except EDGE which stalls",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x11",
+      "mnemonic": "HALT",
+      "class": "control",
+      "fields": "stop the lane",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x12",
+      "mnemonic": "CFG",
+      "class": "config",
+      "fields": "[10:8] index, [7:0] value",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    },
+    {
+      "opcode": "0x13",
+      "mnemonic": "GET",
+      "class": "data",
+      "fields": "[10:8] dest, [7:5] selector",
+      "cycles": "1",
+      "source": "src/pe_isa.vh"
+    }
+  ],
+  "registers": [
+    {
+      "name": "PE_REG_ACC",
+      "value": "0"
+    },
+    {
+      "name": "PE_REG_X",
+      "value": "1"
+    },
+    {
+      "name": "PE_REG_Y",
+      "value": "2"
+    },
+    {
+      "name": "PE_REG_OSR",
+      "value": "3"
+    },
+    {
+      "name": "PE_REG_ISR",
+      "value": "4"
+    },
+    {
+      "name": "PE_REG_CNT",
+      "value": "5"
+    },
+    {
+      "name": "PE_REG_WDL",
+      "value": "6"
+    },
+    {
+      "name": "PE_REG_WDH",
+      "value": "7"
+    }
+  ],
+  "alu_ops": [
+    {
+      "name": "PE_ALU_SHL",
+      "value": "0"
+    },
+    {
+      "name": "PE_ALU_SHR",
+      "value": "1"
+    },
+    {
+      "name": "PE_ALU_AND",
+      "value": "2"
+    },
+    {
+      "name": "PE_ALU_OR",
+      "value": "3"
+    },
+    {
+      "name": "PE_ALU_XOR",
+      "value": "4"
+    },
+    {
+      "name": "PE_ALU_ADD",
+      "value": "5"
+    },
+    {
+      "name": "PE_ALU_SUB",
+      "value": "6"
+    },
+    {
+      "name": "PE_ALU_NOT",
+      "value": "7"
+    }
+  ],
+  "jmp_conds": [
+    {
+      "name": "PE_JMP_AL",
+      "value": "0"
+    },
+    {
+      "name": "PE_JMP_Z",
+      "value": "1"
+    },
+    {
+      "name": "PE_JMP_NZ",
+      "value": "2"
+    },
+    {
+      "name": "PE_JMP_PIN",
+      "value": "3"
+    },
+    {
+      "name": "PE_JMP_NPIN",
+      "value": "4"
+    },
+    {
+      "name": "PE_JMP_TMO",
+      "value": "5"
+    },
+    {
+      "name": "PE_JMP_NTMO",
+      "value": "6"
+    },
+    {
+      "name": "PE_JMP_TXNE",
+      "value": "7"
+    }
+  ],
+  "wait_modes": [
+    {
+      "name": "PE_WAIT_LVL",
+      "value": "0"
+    },
+    {
+      "name": "PE_WAIT_RISE",
+      "value": "1"
+    },
+    {
+      "name": "PE_WAIT_FALL",
+      "value": "2"
+    },
+    {
+      "name": "PE_WAIT_EDGE",
+      "value": "3"
+    }
+  ],
+  "crc_ops": [
+    {
+      "name": "PE_CRC_INIT",
+      "value": "0"
+    },
+    {
+      "name": "PE_CRC_STEP_ACC",
+      "value": "1"
+    },
+    {
+      "name": "PE_CRC_STEP_PIN",
+      "value": "2"
+    },
+    {
+      "name": "PE_CRC_READ",
+      "value": "3"
+    }
+  ],
+  "sync_modes": [
+    {
+      "name": "PE_SYNC_RST",
+      "value": "0"
+    },
+    {
+      "name": "PE_SYNC_EDGE",
+      "value": "1"
+    },
+    {
+      "name": "PE_SYNC_NRZI",
+      "value": "2"
+    },
+    {
+      "name": "PE_SYNC_STUF",
+      "value": "3"
+    },
+    {
+      "name": "PE_SYNC_MAN",
+      "value": "4"
+    },
+    {
+      "name": "PE_SYNC_MAJ",
+      "value": "5"
+    }
+  ],
+  "get_sels": [
+    {
+      "name": "PE_GET_STATUS",
+      "value": "0"
+    },
+    {
+      "name": "PE_GET_TSL",
+      "value": "1"
+    },
+    {
+      "name": "PE_GET_TSH",
+      "value": "2"
+    },
+    {
+      "name": "PE_GET_CRC0",
+      "value": "3"
+    },
+    {
+      "name": "PE_GET_CRC1",
+      "value": "4"
+    },
+    {
+      "name": "PE_GET_CRC2",
+      "value": "5"
+    },
+    {
+      "name": "PE_GET_CRC3",
+      "value": "6"
+    },
+    {
+      "name": "PE_GET_FIFOST",
+      "value": "7"
+    }
+  ],
+  "cfg_indices": [
+    {
+      "name": "PE_CFG_SHIFTDIR",
+      "value": "0"
+    },
+    {
+      "name": "PE_CFG_JMPPIN",
+      "value": "1"
+    },
+    {
+      "name": "PE_CFG_CUTTHRU",
+      "value": "2"
+    }
+  ],
+  "host_commands": [
+    {
+      "opcode": "0x0",
+      "name": "NOP",
+      "payload": "none",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x1",
+      "name": "ID",
+      "payload": "returns D2 C2",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x2",
+      "name": "WR_IMEM",
+      "payload": "addr, data_hi, data_lo",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x3",
+      "name": "RD_IMEM",
+      "payload": "addr, then two data bytes",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x4",
+      "name": "WR_CFG",
+      "payload": "lane, index, value",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x5",
+      "name": "RD_STAT",
+      "payload": "returns status byte",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x6",
+      "name": "TX_PUSH",
+      "payload": "lane, byte",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x7",
+      "name": "RX_POP",
+      "payload": "lane, then one data byte",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x8",
+      "name": "START",
+      "payload": "lane mask",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x9",
+      "name": "HALT",
+      "payload": "lane mask",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0xA",
+      "name": "ENG_RST",
+      "payload": "none; keeps IMEM, resets engines",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0xB",
+      "name": "RD_TS",
+      "payload": "lane, then two timestamp bytes",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0xC",
+      "name": "WR_CRC",
+      "payload": "lane, field, 4 data bytes",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0xD",
+      "name": "WR_EDGE",
+      "payload": "lane, config byte",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0xE",
+      "name": "RD_FAULT",
+      "payload": "returns fault sticky bits",
+      "source": "src/pe_host.vh"
+    }
+  ],
+  "programs": [
+    {
+      "file": "crc_frame.s",
+      "lines": 18,
+      "purpose": "Host-configured CRC over one byte",
+      "source": "; Programmable CRC demo: CRC-16/IBM-style bit walk over a TX byte.\n; Host writes CRC poly/init before START. Result is pushed to RX FIFO.\n    ldi wdl, 32\n    pull\n    crcinit\n    ldi cnt, 8\nbitloop:\n    mov acc, osr\n    crcstep\n    shr osr, 1\n    djnz cnt, bitloop\n    crcread\n    mov isr, acc\n    push\n    get acc, crc1\n    mov isr, acc\n    push\n    halt\n"
+    },
+    {
+      "file": "cross_trigger.s",
+      "lines": 15,
+      "purpose": "Lane 0 sets trigger 0; lane 1 waits and timestamps",
+      "source": "; Cross-lane trigger demo. Lane 0 sets trigger 0 then HALTs.\n; Lane 1 waits on trigger 0, then drives P0 high and captures a timestamp.\n; Lane 0 resets to PC 0. Lane 1 resets to PC 128.\n.org 0\n    ldi wdl, 255\n    trigset 0\n    halt\n\n.org 128\n    ldi wdl, 255\n    trigwait 0\n    oe p0, 1\n    set p0, 1\n    tscap\n    halt\n"
+    },
+    {
+      "file": "cutthru_fwd.s",
+      "lines": 13,
+      "purpose": "Pin-forward sample after trigger 0",
+      "source": "; Pin-to-pin cut-through sample on lane 0.\n; P1 is the synchronized input. After trigger 0, copy P1 to P0 and HALT.\n    cfg 2, 1\n    ldi wdl, 255\n    oe p0, 1\n    oe p1, 0\n    set p0, 0\n    trigwait 0\n    in p1, msb\n    mov osr, isr\n    out p0, lsb\n    trigset 1\n    halt\n"
+    },
+    {
+      "file": "cutthru_loop.s",
+      "lines": 54,
+      "purpose": "Dual-lane cut-through loopback",
+      "source": "; Dual-lane cut-through loopback.\n; Lane 0 TX on P0 with SOF on P1 and trigger 0/1 framing markers.\n; Lane 1 waits trigger 0, samples P0 after a fixed delay, pulses P1 at EOF.\n.org 0\n    cfg 2, 1\n    ldi wdl, 255\n    oe p0, 1\n    oe p1, 1\n    set p0, 1\n    set p1, 0\n    delay 8\n    ldi cnt, 4\nframe:\n    trigclr 1\n    trigset 0\n    set p1, 1\n    ldi osr, 0xA5\n    ldi x, 8\nbits:\n    out p0, lsb\n    delay 3\n    djnz x, bits\n    set p0, 1\n    set p1, 0\n    trigclr 0\n    trigset 1\n    delay 8\n    trigclr 1\n    djnz cnt, frame\n    halt\n\n.org 128\n    cfg 2, 1\n    ldi wdl, 255\n    ldi wdh, 16\n    oe p0, 0\n    oe p1, 1\n    set p1, 0\n    ldi y, 4\nrxframe:\n    trigwait 0\n    delay 4\n    ldi isr, 0\n    ldi x, 8\nrxbits:\n    in p0, lsb\n    delay 3\n    djnz x, rxbits\n    set p1, 1\n    delay 1\n    set p1, 0\n    trigclr 0\n    djnz y, rxframe\n    halt\n"
+    },
+    {
+      "file": "cutthru_rx.s",
+      "lines": 20,
+      "purpose": "Cut-through RX started by trigger 0",
+      "source": "; Cut-through RX on lane 0 P0. Start is EXT_TRIG / trigger 0, not WAIT.\n; Sample eight bits with fixed DELAY, pulse P1 at EOF, then HALT.\n; The host raises EXT_TRIG after the first data bit is already stable.\n    cfg 2, 1\n    ldi wdl, 255\n    ldi wdh, 16\n    oe p0, 0\n    oe p1, 1\n    set p1, 0\n    trigwait 0\n    delay 2\n    ldi isr, 0\n    ldi cnt, 8\nbits:\n    in p0, lsb\n    delay 3\n    djnz cnt, bits\n    set p1, 1\n    trigset 1\n    halt\n"
+    },
+    {
+      "file": "cutthru_tx.s",
+      "lines": 28,
+      "purpose": "Cut-through TX, four identical frames",
+      "source": "; Cut-through TX: four identical 8-bit frames, 4-cycle bits, no WAIT/FIFO.\n; P0 = serial data, P1 = SOF strobe. Trigger 0 marks SOF, trigger 1 marks EOF.\n    cfg 2, 1\n    ldi wdl, 255\n    oe p0, 1\n    oe p1, 1\n    set p0, 1\n    set p1, 0\n    delay 8\n    ldi cnt, 4\nframe:\n    trigclr 1\n    trigset 0\n    set p1, 1\n    ldi osr, 0xA5\n    ldi x, 8\nbits:\n    out p0, lsb\n    delay 3\n    djnz x, bits\n    set p0, 1\n    set p1, 0\n    trigclr 0\n    trigset 1\n    delay 8\n    trigclr 1\n    djnz cnt, frame\n    halt\n"
+    },
+    {
+      "file": "cutthru_xt.s",
+      "lines": 18,
+      "purpose": "Cross-lane cut-through trigger to lane 1 P0",
+      "source": "; Cross-lane cut-through: lane 0 raises trigger 0, lane 1 drives P0.\n; Lane 0 PC 0. Lane 1 PC 128.\n.org 0\n    cfg 2, 1\n    ldi wdl, 255\n    delay 4\n    trigset 0\n    halt\n\n.org 128\n    cfg 2, 1\n    ldi wdl, 255\n    oe p0, 1\n    set p0, 0\n    trigwait 0\n    set p0, 1\n    trigset 1\n    halt\n"
+    },
+    {
+      "file": "i2c_400k_note.s",
+      "lines": 32,
+      "purpose": "I2C 400 kHz delay template",
+      "source": "; Same open-drain I2C controller as i2c_write.s with shorter DELAY values\n; intended for 400 kHz class timing once the clock period is known.\n; Scale DELAY after PnR closes timing; this file is the 400 kHz template.\n    ldi wdl, 64\n    set p0, 0\n    set p1, 0\n    oe p0, 0\n    oe p1, 0\n    delay 2\n    oe p1, 1\n    delay 2\n    oe p0, 1\n    delay 2\n    pull\n    ldi cnt, 8\naddrloop:\n    mov acc, osr\n    shr acc, 7\n    jz sda0\n    oe p1, 0\n    jmp sclhi\nsda0:\n    oe p1, 1\nsclhi:\n    oe p0, 0\n    delay 2\n    oe p0, 1\n    delay 2\n    shl osr, 1\n    djnz cnt, addrloop\n    oe p1, 0\n    halt\n"
+    },
+    {
+      "file": "i2c_write.s",
+      "lines": 74,
+      "purpose": "Open-drain I2C write of one byte",
+      "source": "; I2C controller write of one byte. P0=SCL, P1=SDA, open-drain via OE.\n; Drive low: SET 0 + OE 1. Release: OE 0. External Pmod pull-ups required.\n; Target address 0x50, data byte supplied in TX FIFO. 100 kHz class delays\n; are shortened here for simulation; scale DELAY for 100/400 kHz on silicon.\n    ldi wdl, 64\n    set p0, 0\n    set p1, 0\n    oe p0, 0\n    oe p1, 0\n    delay 8\n    ; START: SDA fall while SCL high\n    oe p1, 1\n    delay 8\n    oe p0, 1\n    delay 8\n    ; address+W 0xA0\n    ldi osr, 0xA0\n    ldi cnt, 8\naddrloop:\n    ; shift MSB onto SDA\n    mov acc, osr\n    shr acc, 7\n    jz sda0\n    oe p1, 0\n    jmp sclhi\nsda0:\n    oe p1, 1\nsclhi:\n    oe p0, 0\n    delay 8\n    oe p0, 1\n    delay 8\n    shl osr, 1\n    djnz cnt, addrloop\n    ; ACK slot: release SDA, sample\n    oe p1, 0\n    oe p0, 0\n    delay 8\n    in p1, lsb\n    oe p0, 1\n    delay 8\n    pull\n    mov osr, osr\n    ldi cnt, 8\n    ; reload data into OSR from ACC path: PULL already filled OSR\ndataloop:\n    mov acc, osr\n    shr acc, 7\n    jz dsda0\n    oe p1, 0\n    jmp dscl\ndsda0:\n    oe p1, 1\ndscl:\n    oe p0, 0\n    delay 8\n    oe p0, 1\n    delay 8\n    shl osr, 1\n    djnz cnt, dataloop\n    oe p1, 0\n    oe p0, 0\n    delay 8\n    in p1, msb\n    oe p0, 1\n    delay 8\n    ; STOP: SDA rise while SCL high\n    oe p1, 1\n    delay 4\n    oe p0, 0\n    delay 8\n    oe p1, 0\n    push\n    halt\n"
+    },
+    {
+      "file": "spi_mode0.s",
+      "lines": 21,
+      "purpose": "SPI controller mode 0",
+      "source": "; SPI controller mode 0: P0=SCK idle low, P1=MOSI, P2=MISO, P3=CS_N.\n    ldi wdl, 64\n    oe p0, 1\n    oe p1, 1\n    oe p2, 0\n    oe p3, 1\n    set p0, 0\n    set p3, 0\n    pull\n    ldi cnt, 8\nbitloop:\n    out p1, msb\n    delay 4\n    set p0, 1\n    in p2, msb\n    delay 4\n    set p0, 0\n    djnz cnt, bitloop\n    set p3, 1\n    push\n    halt\n"
+    },
+    {
+      "file": "spi_mode1.s",
+      "lines": 21,
+      "purpose": "SPI controller mode 1",
+      "source": "; SPI controller mode 1: CPOL=0 CPHA=1. Sample on falling SCK.\n    ldi wdl, 64\n    oe p0, 1\n    oe p1, 1\n    oe p2, 0\n    oe p3, 1\n    set p0, 0\n    set p3, 0\n    pull\n    ldi cnt, 8\nbitloop:\n    set p0, 1\n    out p1, msb\n    delay 4\n    set p0, 0\n    in p2, msb\n    delay 4\n    djnz cnt, bitloop\n    set p3, 1\n    push\n    halt\n"
+    },
+    {
+      "file": "spi_mode2.s",
+      "lines": 21,
+      "purpose": "SPI controller mode 2",
+      "source": "; SPI controller mode 2: CPOL=1 CPHA=0. SCK idle high.\n    ldi wdl, 64\n    oe p0, 1\n    oe p1, 1\n    oe p2, 0\n    oe p3, 1\n    set p0, 1\n    set p3, 0\n    pull\n    ldi cnt, 8\nbitloop:\n    out p1, msb\n    delay 4\n    set p0, 0\n    in p2, msb\n    delay 4\n    set p0, 1\n    djnz cnt, bitloop\n    set p3, 1\n    push\n    halt\n"
+    },
+    {
+      "file": "spi_mode3.s",
+      "lines": 21,
+      "purpose": "SPI controller mode 3",
+      "source": "; SPI controller mode 3: CPOL=1 CPHA=1.\n    ldi wdl, 64\n    oe p0, 1\n    oe p1, 1\n    oe p2, 0\n    oe p3, 1\n    set p0, 1\n    set p3, 0\n    pull\n    ldi cnt, 8\nbitloop:\n    set p0, 0\n    out p1, msb\n    delay 4\n    set p0, 1\n    in p2, msb\n    delay 4\n    djnz cnt, bitloop\n    set p3, 1\n    push\n    halt\n"
+    },
+    {
+      "file": "uart_rx.s",
+      "lines": 16,
+      "purpose": "8N1 UART receive on lane 0 P1",
+      "source": "; UART RX 8N1 on lane 0 pin P1. Idle high. Bit period = 16 cycles.\n    ldi wdl, 255\n    ldi wdh, 16\n    oe p1, 0\n    wait fall p1\n    ; 2-flop pin sync makes the observed fall late; delay 4 centers the first data bit.\n    delay 4\n    ldi cnt, 8\n    ldi isr, 0\nbitloop:\n    delay 15\n    in p1, lsb\n    djnz cnt, bitloop\n    delay 15\n    push\n    halt\n"
+    },
+    {
+      "file": "uart_tx.s",
+      "lines": 18,
+      "purpose": "8N1 UART transmit on lane 0 P0",
+      "source": "; UART TX 8N1 on lane 0 pin P0. Bit period = 16 cycles.\n; Host pushes one byte into the lane-0 TX FIFO before START.\n    ldi wdl, 64\n    ldi wdh, 0\n    oe p0, 1\n    set p0, 1\n    delay 16\n    pull\n    set p0, 0\n    delay 15\n    ldi cnt, 8\nbitloop:\n    out p0, lsb\n    delay 15\n    djnz cnt, bitloop\n    set p0, 1\n    delay 15\n    halt\n"
+    }
+  ],
+  "metrics_63b42d5": {
+    "commit": "63b42d583b15c136b9c80eaa00a0e850a6d83886",
+    "run": "51652944603",
+    "die_um": "1724.16 x 710.64",
+    "die_area_um2": 1225257.06,
+    "core_area_um2": 1208172.67,
+    "sram_area_um2": 56254.21,
+    "fill_area_um2": 950498.84,
+    "comb_area_um2": 84678.05,
+    "seq_area_um2": 53789.7,
+    "timing_repair_um2": 30215.2,
+    "other_area_um2": 23518.26,
+    "total_area_um2": 1198954.26,
+    "active_area_um2": 248455.42,
+    "active_pct": 20.72,
+    "fill_pct": 79.3,
+    "fmax_slow_mhz": 75.7136,
+    "fmax_typ_mhz": 121.056,
+    "fmax_fast_mhz": 185.7374,
+    "max_cap": 3,
+    "max_slew_slow": 10,
+    "power_w": "3.43e-03",
+    "vpwr_avg_irdrop_v": "6.12e-06",
+    "vpwr_worst_irdrop_v": "8.84e-05",
+    "vgnd_avg_irdrop_v": "5.59e-06",
+    "vgnd_worst_irdrop_v": "7.35e-05",
+    "gl_tests": "TESTS=16 PASS=16 FAIL=0 SKIP=0",
+    "drc_route": 0,
+    "lvs": "Circuits match uniquely"
+  },
+  "metrics_075cc91": {
+    "commit": "075cc919eb1587b0f8431121b0465ba2c1665390",
+    "run": "51626418068",
+    "note": "Baseline recorded in docs/verification.md before PR #21",
+    "fmax_slow_mhz": 72.6329,
+    "fmax_typ_mhz": 116.2226,
+    "fmax_fast_mhz": 177.9922,
+    "setup_slack_slow_ns": 2.131613,
+    "hold_slack_fast_ns": 0.114218,
+    "gl_tests": "TESTS=11 PASS=11 FAIL=0 SKIP=0",
+    "max_slew": 24,
+    "max_cap": 4,
+    "power_w": "3.42e-03",
+    "vpwr_avg_irdrop_v": "6.73e-06",
+    "vpwr_worst_irdrop_v": "1.03e-04",
+    "vgnd_avg_irdrop_v": "6.16e-06",
+    "vgnd_worst_irdrop_v": "8.98e-05"
+  },
+  "latency": [
+    {
+      "path": "Cross-lane TRIG_ANY to L1 P0",
+      "cycles": 2,
+      "program": "cutthru_xt.s"
+    },
+    {
+      "path": "Pin-forward TRIG_ANY to HALT",
+      "cycles": 6,
+      "program": "cutthru_fwd.s"
+    },
+    {
+      "path": "TX SOF to EOF",
+      "cycles": 44,
+      "program": "cutthru_tx.s"
+    },
+    {
+      "path": "RX TRIG_ANY to EOF",
+      "cycles": 46,
+      "program": "cutthru_rx.s"
+    },
+    {
+      "path": "pe_latmon trig0 to trig1 (RTL)",
+      "cycles": 47,
+      "program": "cutthru_tx.s"
+    },
+    {
+      "path": "Loopback TX SOF to RX EOF",
+      "cycles": 48,
+      "program": "cutthru_loop.s"
+    },
+    {
+      "path": "TX SOF to next SOF",
+      "cycles": 59,
+      "program": "cutthru_tx.s"
+    }
+  ],
+  "warnings": [
+    {
+      "status": "WARN",
+      "item": "PNR_SDC_FILE unset",
+      "detail": "LibreLane used the generic fallback SDC for OpenROAD PnR steps."
+    },
+    {
+      "status": "WARN",
+      "item": "SIGNOFF_SDC_FILE unset",
+      "detail": "LibreLane used the generic fallback SDC for signoff STA."
+    },
+    {
+      "status": "WARN",
+      "item": "GeneratePDN PSM-0038",
+      "detail": "Unconnected VPWR shape at (2.880um, 135.860um)-(1721.280um, 136.300um) Metal1, plus 1000 similar warnings. Early PDN check, superseded by post-PSM-view IR-drop."
+    },
+    {
+      "status": "WARN",
+      "item": "GeneratePDN PSM-0039",
+      "detail": "Unconnected instance u_core.u_imem.sram0/VDD! at (121.760um, 95.152um), plus 3 similar warnings."
+    },
+    {
+      "status": "WARN",
+      "item": "GeneratePDN PSM-0069",
+      "detail": "Grid check for VPWR failed, plus 4 similar warnings. Later IR-drop after Project.SramPsmView reported all VPWR and VGND shapes connected."
+    },
+    {
+      "status": "WARN",
+      "item": "GRT-0281 clk fanout",
+      "detail": "Net clk has a large fanout of 1068 terminals."
+    },
+    {
+      "status": "WARN",
+      "item": "PowerGridViolations",
+      "detail": "13971 power grid violations reported by OpenROAD PSM. Checker text says these may be ignored if LVS passes."
+    },
+    {
+      "status": "WARN",
+      "item": "CTS-0041",
+      "detail": "Net net1888 has 1 sink, plus 29 similar warnings."
+    },
+    {
+      "status": "WARN",
+      "item": "DRT-0349",
+      "detail": "LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Cont, plus 13 similar warnings."
+    },
+    {
+      "status": "WARN",
+      "item": "WireLength threshold",
+      "detail": "Threshold for long wires is not set. The checker was skipped."
+    },
+    {
+      "status": "WARN",
+      "item": "VSRC_LOC_FILES unset",
+      "detail": "IR-drop analysis may be inaccurate. Log says the warning may be ignored when the design is not a top-level chip integration."
+    },
+    {
+      "status": "WARN",
+      "item": "44 Magic illegal overlaps",
+      "detail": "ERROR_ON_ILLEGAL_OVERLAPS is 0."
+    },
+    {
+      "status": "WARN",
+      "item": "MaxSlew",
+      "detail": "10 violators on nom_slow_1p08V_125C only."
+    },
+    {
+      "status": "WARN",
+      "item": "MaxCap",
+      "detail": "3 violators on all three corners."
+    },
+    {
+      "status": "WARN",
+      "item": "KLayout DRC count",
+      "detail": "klayout__drc_error__count not reported because KLayout.DRC was skipped. Precheck supplied the KLayout DRC result."
+    },
+    {
+      "status": "WARN",
+      "item": "Magic DRC count",
+      "detail": "magic__drc_error__count not reported because Magic.DRC was skipped."
+    }
+  ],
+  "roadmap_open": [
+    {
+      "id": 3,
+      "cat": [
+        "Framing"
+      ],
+      "labels": "framing-latency, protocols, priority-high",
+      "title": "[Framing] Streaming programmable CRC/LFSR check and append on the frame path"
+    },
+    {
+      "id": 4,
+      "cat": [
+        "Framing"
+      ],
+      "labels": "framing-latency, protocols, priority-high",
+      "title": "[Framing] Fixed-offset binary wire-format framing/parsing demo with cycle timestamps"
+    },
+    {
+      "id": 5,
+      "cat": [
+        "Framing",
+        "Verification"
+      ],
+      "labels": "framing-latency, verification, priority-high",
+      "title": "[Framing] Deterministic cycle-by-cycle jitter and latency benchmark harness"
+    },
+    {
+      "id": 6,
+      "cat": [
+        "Hardcaml"
+      ],
+      "labels": "hardcaml-equiv, priority-high",
+      "title": "[Hardcaml] Independent OCaml/Hardcaml reference model of Dual-Engine Pin CPU v2"
+    },
+    {
+      "id": 7,
+      "cat": [
+        "Hardcaml",
+        "Verification"
+      ],
+      "labels": "hardcaml-equiv, verification, priority-high",
+      "title": "[Hardcaml] Cycle-by-cycle Hardcaml vs Power-of-Ten Verilog differential co-simulation"
+    },
+    {
+      "id": 8,
+      "cat": [
+        "Hardcaml",
+        "Verification"
+      ],
+      "labels": "hardcaml-equiv, verification, priority-high",
+      "title": "[Hardcaml] Formal equivalence checking (Yosys equiv_make / eqy / SymbiYosys) between Hardcaml and Verilog"
+    },
+    {
+      "id": 9,
+      "cat": [
+        "Verification"
+      ],
+      "labels": "hardcaml-equiv, verification",
+      "title": "[Verification] Constrained-random protocol and instruction fuzzer with seed replay and coverage"
+    },
+    {
+      "id": 10,
+      "cat": [
+        "Verification",
+        "Power of Ten"
+      ],
+      "labels": "verification, power-of-ten",
+      "title": "[Verification] Upgrade formal proofs beyond BMC depth 20 to k-induction and full property suite"
+    },
+    {
+      "id": 11,
+      "cat": [
+        "Silicon"
+      ],
+      "labels": "framing-latency, silicon-gds",
+      "title": "[Silicon] Pipeline half-cycle SRAM fetch path to push timing from 33.3 MHz toward 60 MHz"
+    },
+    {
+      "id": 13,
+      "cat": [
+        "Protocols"
+      ],
+      "labels": "protocols",
+      "title": "[Protocols] Low-speed USB 1.5 Mbps program (NRZI, bit-stuffing, SE0, CRC-5/CRC-16)"
+    },
+    {
+      "id": 14,
+      "cat": [
+        "Protocols",
+        "Framing"
+      ],
+      "labels": "framing-latency, protocols",
+      "title": "[Protocols] 10BASE-T Ethernet 10 Mbps TX/RX program (Manchester, preamble/SFD, CRC-32)"
+    },
+    {
+      "id": 15,
+      "cat": [
+        "Protocols"
+      ],
+      "labels": "protocols",
+      "title": "[Protocols] JTAG/SWD debug-probe example program"
+    },
+    {
+      "id": 16,
+      "cat": [
+        "FPGA/Bench",
+        "Verification"
+      ],
+      "labels": "verification, fpga-bench",
+      "title": "[FPGA Bench] Zybo Z7-20 (XC7Z020-1CLG400C) synthesis script and loopback harness"
+    },
+    {
+      "id": 17,
+      "cat": [
+        "FPGA/Bench",
+        "Protocols"
+      ],
+      "labels": "protocols, fpga-bench",
+      "title": "[Hardware] RP2350 demo-board host reload script and external Pmod schematic/BOM"
+    },
+    {
+      "id": 18,
+      "cat": [
+        "Power of Ten",
+        "Verification"
+      ],
+      "labels": "verification, power-of-ten",
+      "title": "[Power of Ten] Automated NASA/JPL Power of Ten audit gate in CI"
+    },
+    {
+      "id": 19,
+      "cat": [
+        "Submission"
+      ],
+      "labels": "submission, priority-high",
+      "title": "[Submission] Final Jane Street ASIC competition submission package (due Jan 18, 2027 11:59pm AoE)"
+    }
+  ],
+  "roadmap_done": [
+    {
+      "id": "PR #1",
+      "title": "Dual-Engine Pin CPU v2 protocol emulator",
+      "status": "MERGED"
+    },
+    {
+      "id": "PR #20 / #12",
+      "title": "Record verified 075cc91 GDS metrics",
+      "status": "MERGED"
+    },
+    {
+      "id": "PR #21 / #2",
+      "title": "Cut-through framing latency",
+      "status": "MERGED"
+    },
+    {
+      "id": "main 63b42d5",
+      "title": "Verified GDS, precheck, 16/16 GL, zero-jitter cut-through",
+      "status": "PASS"
+    }
+  ]
+}
