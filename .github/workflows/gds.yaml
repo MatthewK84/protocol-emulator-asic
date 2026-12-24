@@ -59,7 +59,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: tt_submission
-          path: tt_submission
+          path: tt_artifacts
 
       - name: Download GDS render
         uses: actions/download-artifact@v8
@@ -69,10 +69,14 @@ jobs:
 
       - name: Assemble GitHub Pages
         run: |
-          PDK=$(python3 -c 'import json; print(json.load(open("tt_submission/pdk.json")).get("PDK") or json.load(open("tt_submission/pdk.json")).get("pdk") or "ihp-sg13cmos5l")')
+          PDK_JSON=$(find tt_artifacts -name pdk.json -print -quit)
+          GDS_FILE=$(find tt_artifacts -name '*.gds' -print -quit)
+          OAS_FILE=$(find tt_artifacts -name '*.oas' -print -quit)
+          test -n "$PDK_JSON" && test -n "$GDS_FILE" && test -n "$OAS_FILE"
+          PDK=$(python3 -c 'import json, sys; d=json.load(open(sys.argv[1])); print(d.get("PDK") or d.get("pdk") or "ihp-sg13cmos5l")' "$PDK_JSON")
           mkdir -p gds_bundle
-          cp tt_submission/*.gds gds_bundle/tinytapeout.gds
-          cp tt_submission/*.oas gds_bundle/tinytapeout.oas
+          cp "$GDS_FILE" gds_bundle/tinytapeout.gds
+          cp "$OAS_FILE" gds_bundle/tinytapeout.oas
           cp gds_render/gds_render.png gds_bundle/gds_render.png
           python3 scripts/build_pages.py --out _site --gds-dir gds_bundle --pdk "$PDK" --check
 
