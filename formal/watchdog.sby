@@ -1,0 +1,13 @@
+[options]
+mode bmc
+depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_watchdog.v
+prep -top pe_watchdog
+
+[files]
+../src/pe_watchdog.v
