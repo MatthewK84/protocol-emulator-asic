@@ -141,14 +141,16 @@ reload sequence is mandatory.
 
 The demo board can supply 60 MHz. The hardened constraint is slower.
 
-Place and route of commit `209f9a1` used `CLOCK_PERIOD` 20 ns. On the slow
-corner (`nom_slow_1p08V_125C`) post-route setup slack was -0.862 ns. The
-worst path runs from an SRAM `A_DOUT` pin, through the next-PC logic, into a
-falling-edge address register. That path is a half cycle, so a 20 ns period
-leaves about 10 ns and the measured arrival was 11.536 ns.
+The worst post-route path is a half cycle: SRAM `A_DOUT` rises, the next-PC
+logic runs, and a falling-edge address register captures the result.
 
-`CLOCK_PERIOD` is now 25 ns (40 MHz), and `info.yaml` sets `clock_hz` to
-40000000. That period has not been re-hardened yet. 60 MHz is not claimed.
+| Harden | Period | Slow-corner setup slack | Worst arrival |
+| --- | --- | --- | --- |
+| `209f9a1` | 20 ns | -0.862 ns | 11.536 ns |
+| `8b83fc0` | 25 ns | -0.368 ns | 13.527 ns |
+
+`CLOCK_PERIOD` is now 30 ns, and `info.yaml` sets `clock_hz` to 33333333.
+That period has not been re-hardened yet. 60 MHz is not claimed.
 
 ## Instruction memory and SRAM plan
 
@@ -177,8 +179,12 @@ Metal4 obstruction band between `VDD!` and `VDDARRAY!` (die y 77.355 to
 band. LibreLane 3.1.0's power-grid check treats the LEF obstruction as metal.
 `Project.SramPsmView` cuts that obstruction to the GDS Metal4 for the IR-drop
 step only, and `Project.SramPsmRestore` puts the PDK masters back afterwards.
-Power-pin rectangles are not moved. The next harden has not yet confirmed
-that the IR-drop report passes.
+Power-pin rectangles are not moved.
+
+On `8b83fc0`, that IR-drop report said all VPWR and VGND shapes were
+connected. Worst-case drop was 0.123 mV on VPWR and 0.108 mV on VGND. Netgen
+LVS reported that the circuits match uniquely. The harden then stopped
+because slow-corner setup slack was -0.368 ns at 25 ns.
 
 ## Pmod requirements
 

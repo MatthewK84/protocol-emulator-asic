@@ -5,7 +5,7 @@ project:
   discord:      ""
   description:  "Reprogrammable dual-lane pin CPU for cycle-exact protocol emulation"
   language:     "Verilog"
-  clock_hz:     40000000
+  clock_hz:     33333333
 
   # How many tiles your design occupies? A single tile is about 202x155 uM.
   tiles: "8x4"

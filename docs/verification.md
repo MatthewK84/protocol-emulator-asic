@@ -48,16 +48,15 @@ These are bounded proofs of the leaf modules, not a full-chip proof.
 ## What was not run
 
 - A passing Tiny Tapeout GDS / LibreLane run of the SRAM version has not been
-  reported yet. Commit `209f9a1` routed with 0 detailed-routing DRC errors.
-  `OpenROAD.IRDropReport` then failed with PSM-0069 because the power-grid
-  check treated the SRAM LEF Metal4 obstruction band as metal. The same run
-  reported slow-corner setup slack of -0.862 ns at a 20 ns period.
+  reported yet. Commit `8b83fc0` completed IR drop and LVS: all VPWR and VGND
+  shapes were connected, and Netgen reported that the circuits match uniquely.
+  The flow then stopped on slow-corner setup slack of -0.368 ns at 25 ns.
 - Tiny Tapeout precheck
 - Gate-level simulation
 - Vivado synthesis or implementation on the Zybo Z7-20
 
-No LVS, GLS, or FPGA benchmark numbers are reported. Area and slack above are
-from the failed `209f9a1` harden only.
+No GLS or FPGA benchmark numbers are reported. The IR-drop and slack numbers
+above are from the `8b83fc0` harden.
 
 ## AI tool use
 
