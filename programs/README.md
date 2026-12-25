@@ -12,6 +12,8 @@ and trigger primitives.
 | `i2c_400k_note.s` | Same controller with shorter delays for 400 kHz |
 | `crc_frame.s` | Host-configured CRC over one byte |
 | `cross_trigger.s` | Lane 0 sets trigger 0; lane 1 waits and timestamps |
+| `wire_frame.s` | Dual-lane binary wire-format TX/RX with SFD lock, CRC-8, and timestamps |
+| `wire_frame_tx.s` | Lane 0 wire-format transmitter used by `wire_frame.s` |
 
 Assemble with:
 

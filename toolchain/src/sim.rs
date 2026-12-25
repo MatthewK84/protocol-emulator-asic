@@ -29,6 +29,9 @@ pub struct Lane {
     pub crc: u32,
     pub wd: u32,
     pub cutthru: bool,
+    pub sync_pin: u8,
+    pub sync_wait: bool,
+    pub es_prev: bool,
 }
 
 impl Lane {
@@ -55,6 +58,9 @@ impl Lane {
             crc: 0,
             wd: 0,
             cutthru: false,
+            sync_pin: 0,
+            sync_wait: false,
+            es_prev: false,
         }
     }
 }
@@ -163,8 +169,10 @@ impl Machine {
             3 => self.do_wait(li),
             4 => self.do_fifo_wait(li),
             5 => self.do_trig_wait(li),
+            6 => self.do_sync(li),
             _ => self.do_exec(li),
         }
+        self.sample_edge(li);
     }
 
     fn do_delay(&mut self, li: usize) {
@@ -203,6 +211,21 @@ impl Machine {
             self.lane[li].pc = self.lane[li].pc.wrapping_add(1);
         } else if self.lane[li].wd == 0 {
             self.lane[li].tmo = true;
+            self.lane[li].state = 1;
+            self.lane[li].pc = self.lane[li].pc.wrapping_add(1);
+        }
+    }
+
+    fn do_sync(&mut self, li: usize) {
+        self.tick_wd(li);
+        if !self.lane[li].sync_wait || self.edge_now(li) {
+            self.lane[li].tmo = false;
+            self.lane[li].sync_wait = false;
+            self.lane[li].state = 1;
+            self.lane[li].pc = self.lane[li].pc.wrapping_add(1);
+        } else if self.lane[li].wd == 0 {
+            self.lane[li].tmo = true;
+            self.lane[li].sync_wait = false;
             self.lane[li].state = 1;
             self.lane[li].pc = self.lane[li].pc.wrapping_add(1);
         }
@@ -271,7 +294,7 @@ impl Machine {
                 self.lane[li].ts = self.cycle;
                 self.inc_pc(li);
             }
-            OP_SYNC => self.inc_pc(li),
+            OP_SYNC => self.exec_sync(li, instr),
             OP_HALT => {
                 self.lane[li].halted = true;
                 self.lane[li].state = 0;
@@ -415,6 +438,36 @@ impl Machine {
             self.load_wd(li);
             self.lane[li].state = 4;
         }
+    }
+
+    fn exec_sync(&mut self, li: usize, instr: u16) {
+        let mode = ((instr >> 8) & 7) as u8;
+        self.lane[li].sync_pin = (instr & 3) as u8;
+        if mode == 0 {
+            self.lane[li].es_prev = false;
+            self.inc_pc(li);
+        } else if mode == 1 {
+            self.lane[li].sync_wait = true;
+            self.load_wd(li);
+            self.lane[li].state = 6;
+        } else {
+            let pin = (self.pin_in[li] >> self.lane[li].sync_pin) & 1;
+            self.lane[li].regs[0] = pin;
+            self.inc_pc(li);
+        }
+    }
+
+    fn edge_now(&self, li: usize) -> bool {
+        let pin = (self.pin_in[li] >> self.lane[li].sync_pin) & 1;
+        (pin != 0) != self.lane[li].es_prev
+    }
+
+    fn sample_edge(&mut self, li: usize) {
+        if self.lane[li].halted {
+            return;
+        }
+        let pin = (self.pin_in[li] >> self.lane[li].sync_pin) & 1;
+        self.lane[li].es_prev = pin != 0;
     }
 
     fn exec_trig(&mut self, li: usize, instr: u16) {
