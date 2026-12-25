@@ -734,3 +734,90 @@ async def test_cutthru_loopback_zero_jitter(dut):
         dut._log.info("RTL latmon loop %s", mon)
         assert mon["stalls"] == 0, mon
 
+
+@cocotb.test()
+async def test_wire_frame_loopback(dut):
+    await reset_dut_hardened(dut)
+    host, _ = await boot_program(dut, "wire_frame.hex", mask=0x03)
+    # CRC-8: keep reset poly/init, set width 8 on both lanes.
+    for lane in (0, 1):
+        await host.cmd(H_WR_CRC, [lane, 3, 0, 0, 0, 8])
+
+    async def loopback():
+        while True:
+            await RisingEdge(dut.clk)
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            inn = int(dut.uio_in.value)
+            bit = (out & 1) if (oe & 1) else 1
+            if bit:
+                inn |= 0x10
+            else:
+                inn &= ~0x10
+            dut.uio_in.value = inn
+
+    cocotb.start_soon(loopback())
+    await host.start(0x03)
+    await host.run(True)
+
+    trig_rises = []
+    p1_rises = []
+    frame_starts = []
+    accept_lat = []
+    cycle = 0
+    prev_trig = 0
+    prev_p1 = 0
+    prev_tx = 1
+    idle = 0
+    halted = False
+    for _ in range(20000):
+        await RisingEdge(dut.clk)
+        cycle += 1
+        tx = _uio_bit(dut, 0)
+        if prev_tx and not tx and idle >= 8:
+            frame_starts.append(cycle)
+        idle = idle + 1 if tx else 0
+        prev_tx = tx
+        trig = 1 if (int(dut.uo_out.value) & 0x40) else 0
+        p1 = _uio_bit(dut, 5)
+        if trig and not prev_trig:
+            trig_rises.append(cycle)
+        if p1 and not prev_p1:
+            p1_rises.append(cycle)
+            if frame_starts:
+                accept_lat.append(cycle - frame_starts[-1])
+        prev_trig = trig
+        prev_p1 = p1
+        if (int(dut.uo_out.value) & 0x0C) == 0x0C:
+            halted = True
+            break
+    assert halted, f"wire-frame loopback hung trig={trig_rises} p1={p1_rises}"
+    # Two valid accepts and two length/CRC faults pulse lane-1 P1.
+    assert len(p1_rises) == 4, f"expected 4 decision pulses, got {p1_rises}"
+    valid_lat = [accept_lat[0], accept_lat[3]]
+    measured = _assert_zero_jitter("wire-frame ingress-to-accept", valid_lat)
+    dut._log.info(
+        "MEASURED wire-frame P1 rises=%s TRIG rises=%s ingress-to-accept=%d samples=%s",
+        p1_rises,
+        trig_rises,
+        measured,
+        valid_lat,
+    )
+
+    await host.run(False)
+    stamps = []
+    for _ in range(2):
+        lo = await host.rx_pop(1)
+        hi = await host.rx_pop(1)
+        stamps.append(lo | (hi << 8))
+    dut._log.info("MEASURED wire-frame ingress timestamps=%s", stamps)
+    assert stamps[1] > stamps[0], f"timestamps did not progress: {stamps}"
+
+    mon = rtl_latmon(dut)
+    if mon is not None:
+        dut._log.info("RTL latmon wire-frame %s", mon)
+        assert mon["frames"] >= 2, mon
+        assert mon["min"] == mon["max"], mon
+        assert mon["jitter"] == 0, mon
+        dut._log.info("MEASURED wire-frame ingress-to-trigger cycles=%d", mon["min"])
+
