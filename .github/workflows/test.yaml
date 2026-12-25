@@ -92,3 +92,20 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+
+  power_of_ten:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Power of Ten audit
+        run: python3 scripts/power_of_ten_audit.py
+
+      - name: Power of Ten audit self-tests
+        run: python3 -m unittest scripts/test_power_of_ten_audit.py
