@@ -36,3 +36,12 @@ verilator --lint-only -Wall --top-module pe_alu /tmp/hc_verilog/pe_alu.v
 
 Reset is active-low `rst_n`, matching the Verilog. Lane 0 resets to PC 0 and
 lane 1 resets to PC 128.
+
+Cycle-by-cycle differential co-simulation against `src/` and the Rust
+simulator is documented in `docs/verification.md`:
+
+```sh
+eval $(opam env)
+python3 scripts/diff_cosim.py
+python3 scripts/diff_cosim.py --inject-fault
+```

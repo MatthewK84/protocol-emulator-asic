@@ -60,4 +60,4 @@ let finish scope (i : _ Pe_core_intf.I.t) rst cycle_cnt imem l0 l1 tx0 tx1 rx0 r
   edge_cfg <== h.edge_cfg;
   host_fault <== h.sticky_fault;
   host_ready <== h.ready;
-  Pe_core_pack.pack i l0 l1 rx0 rx1 trig cycle_cnt h
+  Pe_core_pack.pack_dbg i imem l0 l1 tx0 tx1 rx0 rx1 trig cycle_cnt h

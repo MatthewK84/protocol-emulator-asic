@@ -52,6 +52,9 @@ module O = struct
     ; ts_cap : 'a [@bits 16]
     ; cutthru : 'a
     ; fifo_stall : 'a
+    ; dbg_regs : 'a [@bits 64]
+    ; dbg_crc : 'a [@bits 32]
+    ; dbg_wd : 'a [@bits 17]
     }
   [@@deriving sexp_of, hardcaml]
 end

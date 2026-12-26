@@ -71,6 +71,23 @@ let emit_core out_dir =
   Rtl.output ~database:(Scope.circuit_database scope)
     ~output_mode:(Rtl.Output_mode.In_directory out_dir) Verilog circuit
 
+let emit_core_dbg out_dir =
+  let scope = Scope.create ~flatten_design:false () in
+  let module C = Circuit.With_interface (Pe_core.I) (Pe_core.Dbg) in
+  let circuit = C.create_exn ~name:"pe_core_dbg" (Pe_core.create_dbg scope) in
+  Rtl.output ~database:(Scope.circuit_database scope)
+    ~output_mode:(Rtl.Output_mode.In_directory out_dir) Verilog circuit
+
+let emit_top_dbg out_dir =
+  let scope = Scope.create ~flatten_design:false () in
+  let module C = Circuit.With_interface (Dual_pin_cpu_dbg.I) (Dual_pin_cpu_dbg.O) in
+  let circuit =
+    C.create_exn ~name:"tt_um_matthewk84_dual_pin_cpu_dbg"
+      (Dual_pin_cpu_dbg.create scope)
+  in
+  Rtl.output ~database:(Scope.circuit_database scope)
+    ~output_mode:(Rtl.Output_mode.In_directory out_dir) Verilog circuit
+
 let replace_nb line =
   let b = Buffer.create (String.length line) in
   let i = ref 0 in
@@ -141,4 +158,6 @@ let () =
   emit_lane out_dir;
   emit_host out_dir;
   emit_core out_dir;
+  emit_core_dbg out_dir;
+  emit_top_dbg out_dir;
   sanitize_dir out_dir
