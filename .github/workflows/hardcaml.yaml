@@ -25,12 +25,15 @@ jobs:
       - name: Build and test
         working-directory: hardcaml
         run: |
+          eval $(opam env)
           dune build
           dune runtest
 
       - name: Emit Verilog
         working-directory: hardcaml
-        run: dune exec ./bin/emit_verilog.exe -- "$GITHUB_WORKSPACE/hardcaml_verilog"
+        run: |
+          eval $(opam env)
+          dune exec ./bin/emit_verilog.exe -- "$GITHUB_WORKSPACE/hardcaml_verilog"
 
       - name: Install Yosys and Verilator
         run: sudo apt-get update && sudo apt-get install -y yosys verilator
