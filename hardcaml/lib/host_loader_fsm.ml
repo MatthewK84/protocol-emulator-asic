@@ -20,5 +20,5 @@ let run i spec cs_d byte_stb byte_in resp miso =
   let imem_wdata = wire 16 in
   Host_loader_fsm2.step i spec cs_fall active byte_stb byte_in byte_idx cmd b1 b2 b3 b4
     b5 sticky rd_wait resp imem_we imem_addr imem_wdata;
-  Host_loader_fsm3.outputs i spec byte_idx cmd b1 b2 b3 b4 b5 sticky imem_we imem_addr
-    imem_wdata resp miso
+  Host_loader_fsm3.outputs i spec byte_stb byte_in byte_idx cmd b1 b2 b3 b4 b5 sticky
+    imem_we imem_addr imem_wdata resp miso
