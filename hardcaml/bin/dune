@@ -1,0 +1,7 @@
+(executable
+ (name emit_verilog)
+ (public_name emit_verilog)
+ (libraries hardcaml_dual_pin_cpu hardcaml core unix)
+ (flags
+  (:standard -w -33))
+ (modules emit_verilog))

@@ -1,0 +1,47 @@
+name: hardcaml
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  hardcaml:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Setup OCaml
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.2.1"
+          dune-cache: true
+
+      - name: Install Hardcaml packages
+        run: opam install -y dune hardcaml hardcaml_waveterm core ppx_hardcaml ppx_expect
+
+      - name: Build and test
+        working-directory: hardcaml
+        run: |
+          dune build
+          dune runtest
+
+      - name: Emit Verilog
+        working-directory: hardcaml
+        run: dune exec ./bin/emit_verilog.exe -- "$GITHUB_WORKSPACE/hardcaml_verilog"
+
+      - name: Install Yosys and Verilator
+        run: sudo apt-get update && sudo apt-get install -y yosys verilator
+
+      - name: Yosys compile
+        run: |
+          yosys -p 'read_verilog hardcaml_verilog/*.v; hierarchy -check; proc'
+
+      - name: Verilator lint
+        run: |
+          set -e
+          for top in pe_alu pe_decode pe_crc pe_edge_sync pe_trig pe_fifo pe_watchdog pe_latmon pe_lane host_loader pe_core; do
+            verilator --lint-only -Wall --top-module "$top" hardcaml_verilog/${top}.v $(ls hardcaml_verilog/*.v | grep -v "/${top}.v")
+          done

@@ -1,0 +1,8 @@
+(library
+ (name hardcaml_dual_pin_cpu)
+ (wrapped false)
+ (libraries hardcaml core)
+ (preprocess
+  (pps ppx_sexp_conv ppx_hardcaml))
+ (flags
+  (:standard -w -33-26-27)))
