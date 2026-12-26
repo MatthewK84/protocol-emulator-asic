@@ -29,11 +29,20 @@ let next_run i s dec rf wd es =
     ]
 
 let next_ctrl i s nrun =
-  let s1 = Pe_lane_run.cfg_apply s i.Pe_lane_intf.I.cfg_we i.cfg_idx i.cfg_data in
+  (* Match src/pe_lane.v: host cfg_we updates jmp_pin/cutthru even while running.
+     A CFG instruction in the same cycle still wins, as the later NBA does. *)
+  let running =
+    (~:(s.Pe_lane_impl.halted)) &: i.Pe_lane_intf.I.run_en &: ~:(i.halt_req) &: ~:(i.start)
+  in
+  let s1 = Pe_lane_run.cfg_apply s i.cfg_we i.cfg_idx i.cfg_data in
+  let in_exec = running &: (s.Pe_lane_impl.state ==:. Pe_isa.st_exec) in
+  let nrun_cfg =
+    Pe_lane_run.cfg_apply_exec nrun i.cfg_we i.cfg_idx i.cfg_data i.instr in_exec
+  in
   let after =
     Pe_lane_impl.mux2_st i.halt_req (Pe_lane_run.hold_halt s1)
       (Pe_lane_impl.mux2_st i.start (Pe_lane_run.start_run s1)
-         (Pe_lane_impl.mux2_st ((~:(s.halted)) &: i.run_en) nrun s1))
+         (Pe_lane_impl.mux2_st running nrun_cfg s1))
   in
   { after with pin_prev = i.pin_in }
 

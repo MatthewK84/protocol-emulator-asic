@@ -38,11 +38,11 @@ let create _scope (i : _ I.t) : _ O.t =
   let a0 = addr0 i.host_sel i.we i.waddr i.raddr_h i.raddr0 in
   let a1 = addr1 i.host_sel i.waddr i.raddr1 in
   let write = i.host_sel &: i.we in
-  let men_q = reg spec ~enable:vdd vdd in
-  let write_q = reg spec ~enable:vdd write in
-  let addr0_q = reg spec ~enable:vdd a0 in
-  let addr1_q = reg spec ~enable:vdd a1 in
-  let wdata_q = reg spec ~enable:vdd i.wdata in
+  let men_q = reg spec ~enable:vdd vdd -- "men_q" in
+  let write_q = reg spec ~enable:vdd write -- "write_q" in
+  let addr0_q = reg spec ~enable:vdd a0 -- "addr0_q" in
+  let addr1_q = reg spec ~enable:vdd a1 -- "addr1_q" in
+  let wdata_q = reg spec ~enable:vdd i.wdata -- "wdata_q" in
   let q =
     Ram.create ~collision_mode:Ram.Collision_mode.Read_before_write ~size:256
       ~write_ports:

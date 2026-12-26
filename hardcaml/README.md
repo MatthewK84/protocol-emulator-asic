@@ -45,3 +45,10 @@ eval $(opam env)
 python3 scripts/diff_cosim.py
 python3 scripts/diff_cosim.py --inject-fault
 ```
+
+Formal equivalence against `src/` is:
+
+```sh
+eval $(opam env)
+python3 formal/equiv/run_equiv.py
+```

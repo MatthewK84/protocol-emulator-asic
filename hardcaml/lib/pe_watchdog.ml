@@ -32,8 +32,8 @@ let count_next load tick armed load_val prev =
 
 let create _scope (i : _ I.t) : _ O.t =
   let spec = Pe_util.spec i.clk i.rst_n in
-  let count = wire 17 in
-  let armed = wire 1 in
+  let count = wire 17 -- "count" in
+  let armed = wire 1 -- "armed" in
   count <== reg spec ~enable:vdd (count_next i.load i.tick armed i.load_val count);
   armed <== reg spec ~enable:vdd (mux2 i.load vdd armed);
   { O.expired = armed &: (count ==:. 0); remain = select count 15 0; count }

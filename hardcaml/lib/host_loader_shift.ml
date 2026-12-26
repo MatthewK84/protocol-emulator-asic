@@ -7,10 +7,10 @@ let rx_engine clk rst_n sck sck_d cs_n mosi =
   let spec = Pe_util.spec clk rst_n in
   let active = ~:cs_n in
   let sck_rise = sck &: ~:sck_d in
-  let bit_cnt = wire 3 in
-  let rx_shift = wire 8 in
-  let byte_stb = wire 1 in
-  let byte_in = wire 8 in
+  let bit_cnt = wire 3 -- "bit_cnt" in
+  let rx_shift = wire 8 -- "rx_shift" in
+  let byte_stb = wire 1 -- "byte_stb" in
+  let byte_in = wire 8 -- "byte_in" in
   let next_shift = concat_msb [ select rx_shift 6 0; mosi ] in
   let last = bit_cnt ==:. 7 in
   bit_cnt
@@ -27,9 +27,9 @@ let tx_engine clk rst_n sck sck_d cs_n cs_d byte_stb resp =
   let active = ~:cs_n in
   let sck_fall = ~:sck &: sck_d in
   let cs_fall = ~:cs_n &: cs_d in
-  let miso = wire 1 in
-  let tx_shift = wire 8 in
-  let load_resp = wire 1 in
+  let miso = wire 1 -- "miso" in
+  let tx_shift = wire 8 -- "tx_shift" in
+  let load_resp = wire 1 -- "load_resp" in
   let load_now = load_resp &: sck_fall in
   miso
   <== reg spec ~enable:vdd

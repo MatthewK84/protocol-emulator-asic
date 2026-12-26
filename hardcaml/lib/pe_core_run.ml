@@ -16,8 +16,8 @@ let finish scope (i : _ Pe_core_intf.I.t) rst run_en fetch_valid cycle_cnt npc0 
   let edge_cfg_w = wire 8 in
   let c0 = Pe_core_lanes.crc_lane i.clk rst (crc_we &: ~:crc_lane_s) crc_field crc_word in
   let c1 = Pe_core_lanes.crc_lane i.clk rst (crc_we &: crc_lane_s) crc_field crc_word in
-  let edge0 = reg_fb spec ~width:8 ~f:(fun e -> mux2 (edge_we &: ~:edge_lane) edge_cfg_w e) in
-  let edge1 = reg_fb spec ~width:8 ~f:(fun e -> mux2 (edge_we &: edge_lane) edge_cfg_w e) in
+  let edge0 = reg_fb spec ~width:8 ~f:(fun e -> mux2 (edge_we &: ~:edge_lane) edge_cfg_w e) -- "edge0" in
+  let edge1 = reg_fb spec ~width:8 ~f:(fun e -> mux2 (edge_we &: edge_lane) edge_cfg_w e) -- "edge1" in
   let tset0 = wire 4 in
   let tclr0 = wire 4 in
   let tset1 = wire 4 in
