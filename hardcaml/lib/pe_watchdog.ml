@@ -18,6 +18,7 @@ module O = struct
   type 'a t =
     { expired : 'a
     ; remain : 'a [@bits 16]
+    ; count : 'a [@bits 17]
     }
   [@@deriving sexp_of, hardcaml]
 end
@@ -35,7 +36,7 @@ let create _scope (i : _ I.t) : _ O.t =
   let armed = wire 1 in
   count <== reg spec ~enable:vdd (count_next i.load i.tick armed i.load_val count);
   armed <== reg spec ~enable:vdd (mux2 i.load vdd armed);
-  { O.expired = armed &: (count ==:. 0); remain = select count 15 0 }
+  { O.expired = armed &: (count ==:. 0); remain = select count 15 0; count }
 
 let hierarchical scope i =
   let module H = Hierarchy.In_scope (I) (O) in

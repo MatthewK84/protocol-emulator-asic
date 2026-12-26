@@ -38,7 +38,7 @@ let lane scope clk rst run start halt eng instr pin tx rx trig cyc crc edge cfg 
     ; cfg_data = cfg.(1)
     }
 
-let create scope (i : _ Pe_core_intf.I.t) : _ Pe_core_intf.O.t =
+let create scope (i : _ Pe_core_intf.I.t) : _ Pe_core_intf.Dbg.t =
   let rst = i.rst_n &: i.ena in
   let spec = Pe_util.spec i.clk rst in
   let step_d = reg spec ~enable:vdd (bit i.ui_sync 4) in

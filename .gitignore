@@ -19,5 +19,6 @@ _site/
 hardcaml/_build/
 hardcaml/*.install
 hardcaml_verilog/
+test/diff_cosim/work/
 
 

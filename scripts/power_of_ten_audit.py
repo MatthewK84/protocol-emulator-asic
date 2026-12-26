@@ -432,7 +432,8 @@ def collect_src_files(root: str) -> tuple[list[str], list[str], list[str], list[
     hc_files: list[str] = []
     hardcaml = os.path.join(root, "hardcaml")
     if os.path.isdir(hardcaml):
-        for dirpath, _, filenames in os.walk(hardcaml):
+        for dirpath, dirnames, filenames in os.walk(hardcaml):
+            dirnames[:] = [d for d in dirnames if d != "_build"]
             for name in sorted(filenames):
                 if name.endswith((".ml", ".mli", ".v", ".vh", ".rs")):
                     hc_files.append(os.path.join(dirpath, name))

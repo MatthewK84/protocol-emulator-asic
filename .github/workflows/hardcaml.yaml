@@ -48,3 +48,18 @@ jobs:
           for top in pe_alu pe_decode pe_crc pe_edge_sync pe_trig pe_fifo pe_watchdog pe_latmon pe_lane host_loader pe_core; do
             verilator --lint-only -Wall --top-module "$top" hardcaml_verilog/${top}.v $(ls hardcaml_verilog/*.v | grep -v "/${top}.v")
           done
+
+      - name: Install Icarus, Rust, and Python
+        uses: dtolnay/rust-toolchain@stable
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog python3
+
+      - name: Differential co-simulation
+        run: |
+          eval $(opam env)
+          python3 scripts/diff_cosim.py
+
+      - name: Fault-injection checker
+        run: |
+          eval $(opam env)
+          python3 scripts/diff_cosim.py --inject-fault

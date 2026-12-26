@@ -37,4 +37,9 @@ let finish ~reset_pc i spec s_w dec rf alu wd crc es crc_init_p crc_step_p crc_s
   ; ts_cap = s_w.ts_cap
   ; cutthru = s_w.cutthru
   ; fifo_stall = s_w.state ==:. Pe_isa.st_fifo
+  ; dbg_regs =
+      rf.Pe_regfile.O.wdh @: rf.wdl @: rf.cnt @: rf.isr @: rf.osr @: rf.yreg @: rf.xreg
+      @: rf.acc
+  ; dbg_crc = crc.Pe_crc.O.crc_raw
+  ; dbg_wd = wd.Pe_watchdog.O.count
   }

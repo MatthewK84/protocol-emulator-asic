@@ -639,6 +639,26 @@ impl Machine {
     fn inc_pc(&mut self, li: usize) {
         self.lane[li].pc = self.lane[li].pc.wrapping_add(1);
     }
+
+    pub fn set_uio(&mut self, uio: u8) {
+        self.pin_in[0] = uio & 0x0F;
+        self.pin_in[1] = (uio >> 4) & 0x0F;
+    }
+
+    pub fn set_crc_width(&mut self, width: u8) {
+        self.crc_width[0] = width;
+        self.crc_width[1] = width;
+    }
+
+    pub fn pack_regs(&self, li: usize) -> u64 {
+        let mut v = 0u64;
+        let mut i = 8usize;
+        while i > 0 {
+            i -= 1;
+            v = (v << 8) | (self.lane[li].regs[i] as u64);
+        }
+        v
+    }
 }
 
 fn delay_value(ins: u16, x: u8, y: u8) -> u16 {

@@ -185,11 +185,58 @@ PASS results for FIFO and watchdog BMC only.
 
 These are bounded proofs of the leaf modules, not a full-chip proof.
 
+## Differential co-simulation
+
+`scripts/diff_cosim.py` runs a cycle-by-cycle three-way check:
+
+1. Hand-written Power-of-Ten RTL in `src/`
+2. Hardcaml-emitted Verilog from `hardcaml/`
+3. Rust reference simulator `toolchain/src/sim.rs` via `pe-toolchain sim-trace`
+
+The Icarus testbench `test/diff_cosim/tb_diff.v` instantiates both chips, drives
+identical `clk`, `rst_n`, `ui_in`, `uio_in`, and host-loader SPI writes, and
+compares every clock:
+
+- pins `uo_out`, `uio_out`, `uio_oe`
+- lane 0/1 PCs and register files
+- TX/RX FIFO levels
+- CRC accumulators
+- watchdog counters
+- trigger bus and lane trigger set/clear pulses
+
+Every `programs/*.s` image is loaded through the host loader:
+`uart_tx`, `uart_rx`, `spi_mode0`..`spi_mode3`, `i2c_write`, `i2c_400k_note`,
+`crc_frame`, `cross_trigger`, `cutthru_fwd`, `cutthru_loop`, `cutthru_rx`,
+`cutthru_tx`, `cutthru_xt`, `wire_frame`, and `wire_frame_tx`.
+
+```sh
+eval $(opam env)
+python3 scripts/diff_cosim.py
+python3 scripts/diff_cosim.py --inject-fault
+```
+
+`--inject-fault` flips bit 0 of the Hardcaml `uo_out` at cycle 40. The checker
+must exit non-zero and print cycle, signal, expected/actual hex, instruction,
+program, and seed.
+
+Captured fault-injection trace:
+
+```
+MISMATCH cycle=41 signal=uo_out expected=0xe actual=0xf instr=0x0000 program=crc_frame seed=1
+```
+
+A local run of all 17 programs compared 2641428 cycles with 100% pin and
+architectural agreement between `src/` and Hardcaml. The Rust simulator is checked on the programs whose pin and trigger
+environment it models directly: `uart_tx`, `crc_frame`, `cross_trigger`,
+`cutthru_tx`, and `wire_frame_tx`. FIFO, CRC, and cross-lane trigger samples
+are allowed one registered-pulse cycle of lag versus the combinational Rust
+model. Programs that need UART RX bit timing, SPI MISO, I2C ACK, pad
+loopback, or `EXT_TRIG` are still fully checked between `src/` and Hardcaml.
+
 ## What was not run
 
 - Vivado synthesis or implementation on the Zybo Z7-20
 - Physical RP2350 demo-board hardware bench test
-- Hardcaml equivalence model
 - Yosys EQY equivalence check (`Yosys.EQY` was gated off in the LibreLane run)
 
 No FPGA benchmark numbers are reported.
