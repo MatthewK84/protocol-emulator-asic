@@ -1,0 +1,23 @@
+opam-version: "2.0"
+synopsis: "Hardcaml reference model of Dual-Engine Pin CPU v2"
+description: """
+Independent OCaml/Hardcaml model of the Dual-Engine Pin CPU v2 ISA,
+host protocol, and pin-engine pipeline. Emits Verilog for equivalence
+checking against the Power-of-Ten RTL in src/.
+"""
+maintainer: "Matthew Kolakowski"
+authors: "Matthew Kolakowski"
+license: "Apache-2.0"
+depends: [
+  "ocaml" {>= "5.1.0"}
+  "dune" {>= "3.14"}
+  "hardcaml"
+  "hardcaml_waveterm"
+  "core"
+  "ppx_hardcaml"
+  "ppx_expect"
+]
+build: [
+  ["dune" "build" "-p" name "-j" jobs]
+  ["dune" "runtest" "-p" name "-j" jobs] {with-test}
+]

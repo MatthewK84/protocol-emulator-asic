@@ -1,0 +1,17 @@
+(library
+ (name hardcaml_dual_pin_cpu_test)
+ (wrapped false)
+ (libraries
+  hardcaml_dual_pin_cpu
+  hardcaml
+  hardcaml_waveterm
+  core
+  ppx_expect.config
+  ppx_expect.config_types
+  ppx_expect.runtime)
+ (inline_tests
+  (modes best))
+ (preprocess
+  (pps ppx_expect ppx_hardcaml))
+ (flags
+  (:standard -w -33)))

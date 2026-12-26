@@ -16,4 +16,8 @@ formal/fifo
 formal/watchdog
 formal/latmon
 _site/
+hardcaml/_build/
+hardcaml/*.install
+hardcaml_verilog/
+
 
