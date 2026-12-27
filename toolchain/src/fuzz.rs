@@ -18,11 +18,13 @@ const RUN: u8 = 1 << 3;
 const STEP: u8 = 1 << 4;
 const EXT_TRIG: u8 = 1 << 5;
 const CASE_CYCLES: usize = 1200;
+/// Room for the last host command of a case, which may run past CASE_CYCLES.
+const MAX_STIM: usize = 2 * CASE_CYCLES;
 const MAX_FRAME: usize = 10;
 
 pub struct Case {
     pub image: [u16; IMEM_WORDS],
-    pub stim: Vec<u32>,
+    pub stim: Stim,
 }
 
 /// SplitMix64: small, seedable, and identical on every host.
@@ -65,6 +67,31 @@ impl Rng {
     }
 }
 
+/// One pin word per clock in a fixed buffer. A case that overran it would panic.
+pub struct Stim {
+    words: [u32; MAX_STIM],
+    len: usize,
+}
+
+impl Stim {
+    fn empty() -> Stim {
+        Stim {
+            words: [0; MAX_STIM],
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, word: u32) {
+        assert!(self.len < MAX_STIM, "stimulus buffer full");
+        self.words[self.len] = word;
+        self.len += 1;
+    }
+
+    pub fn as_slice(&self) -> &[u32] {
+        &self.words[..self.len]
+    }
+}
+
 pub fn generate(seed: u64, index: u64) -> Case {
     let mut rng = Rng(seed);
     let base = rng.next();
@@ -73,7 +100,7 @@ pub fn generate(seed: u64, index: u64) -> Case {
     let half = [2, 2, 3, 5][rng.below(4) as usize];
     let mut d = Driver {
         rng,
-        stim: Vec::with_capacity(CASE_CYCLES + 512),
+        stim: Stim::empty(),
         ui: CS_N,
         uio: 0,
         level: ENA | RST_N,
@@ -173,7 +200,7 @@ fn target(rng: &mut Rng, pc: usize) -> u16 {
 
 struct Driver {
     rng: Rng,
-    stim: Vec<u32>,
+    stim: Stim,
     ui: u8,
     uio: u8,
     level: u32,
@@ -190,7 +217,7 @@ impl Driver {
         self.configure();
         self.restart();
         self.ui |= RUN;
-        while self.stim.len() < CASE_CYCLES {
+        while self.stim.len < CASE_CYCLES {
             match self.rng.below(100) {
                 0..=49 => {
                     let n = 5 + self.rng.below(60);
@@ -251,11 +278,11 @@ impl Driver {
         if first {
             self.ui = CS_N;
         }
-        let start = self.stim.len();
+        let start = self.stim.len;
         let n = if first { 4 } else { 1 } + self.rng.below(4);
         self.idle(n);
         if first {
-            self.stim[start] |= LOAD;
+            self.stim.words[start] |= LOAD;
         }
         self.level = ENA | RST_N;
     }

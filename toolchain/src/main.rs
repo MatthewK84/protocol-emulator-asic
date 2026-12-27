@@ -234,8 +234,8 @@ fn write_cases(args: &FuzzArgs) -> Result<usize, String> {
     while k < args.cases {
         let case = generate(args.seed, args.first + k);
         images.extend(case.image.iter().map(|w| format!("{w:04X}\n")));
-        stim.extend(case.stim.iter().map(|w| format!("{w:06X}\n")));
-        cycles += case.stim.len();
+        stim.extend(case.stim.as_slice().iter().map(|w| format!("{w:06X}\n")));
+        cycles += case.stim.as_slice().len();
         k += 1;
     }
     let write = |name: &str, text: String| {

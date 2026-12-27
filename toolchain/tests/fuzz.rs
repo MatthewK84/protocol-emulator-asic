@@ -7,7 +7,7 @@ fn a_case_depends_only_on_seed_and_index() {
     let a = generate(7, 41);
     let b = generate(7, 41);
     assert_eq!(a.image, b.image);
-    assert_eq!(a.stim, b.stim);
+    assert_eq!(a.stim.as_slice(), b.stim.as_slice());
     assert_ne!(a.image, generate(8, 41).image);
     assert_ne!(a.image, generate(7, 42).image);
 }
@@ -16,7 +16,8 @@ fn a_case_depends_only_on_seed_and_index() {
 fn every_case_starts_with_one_load_during_reset() {
     let mut index = 0u64;
     while index < 50 {
-        let stim = generate(3, index).stim;
+        let case = generate(3, index);
+        let stim = case.stim.as_slice();
         assert_eq!(stim.iter().filter(|w| *w & LOAD != 0).count(), 1);
         assert!(stim[0] & LOAD != 0);
         assert!(stim[..4].iter().all(|w| (w >> 16) & 3 != 3));

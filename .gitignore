@@ -9,7 +9,8 @@ src/user_config.json
 src/config_merged.json
 test/sim_build
 __pycache__/
-test/results.xml
+test/results*.xml
+test/output/
 test/gate_level_netlist.v
 toolchain/target
 formal/*/
