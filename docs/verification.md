@@ -215,7 +215,7 @@ compares every clock:
 Every `programs/*.s` image is loaded through the host loader:
 `uart_tx`, `uart_rx`, `spi_mode0`..`spi_mode3`, `i2c_write`, `i2c_400k_note`,
 `crc_frame`, `cross_trigger`, `cutthru_fwd`, `cutthru_loop`, `cutthru_rx`,
-`crc_stream`, `cutthru_tx`, `cutthru_xt`, `wire_frame`, and `wire_frame_tx`.
+`crc_stream`, `usb_ls`, `jtag_idcode`, `eth_10baset`, `eth_10baset_rx`, `cutthru_tx`, `cutthru_xt`, `wire_frame`, and `wire_frame_tx`.
 
 ```sh
 eval $(opam env)

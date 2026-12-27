@@ -17,6 +17,9 @@ module tb_diff;
   integer inject_cycle;
   integer mask;
   integer tx0;
+  integer txn;
+  integer tx_i;
+  reg [63:0] txw;
   integer crc8;
   integer stim;
   integer spi_mode;
@@ -231,6 +234,9 @@ module tb_diff;
         if (!(g_oe & 1)) bitv = 1;
         if (bitv) uio_in = uio_in | 8'h10;
         else uio_in = uio_in & ~8'h10;
+      end else if (stim == 6) begin
+        // Lane 0 pins drive lane 1; lane 1 P3 drives lane 0 P3.
+        uio_in = {g_uio[3:0] & g_oe[3:0], g_uio[7] & g_oe[7], 3'b000};
       end
     end
   endtask
@@ -260,6 +266,8 @@ module tb_diff;
     inject_cycle = 40;
     mask = 1;
     tx0 = -1;
+    txn = 0;
+    txw = 64'd0;
     crc8 = 0;
     stim = 0;
     spi_mode = 0;
@@ -284,6 +292,8 @@ module tb_diff;
     if (!$value$plusargs("INJECT_CYCLE=%d", inject_cycle)) inject_cycle = 40;
     if (!$value$plusargs("MASK=%d", mask)) mask = 1;
     if (!$value$plusargs("TX0=%d", tx0)) tx0 = -1;
+    if (!$value$plusargs("TXN=%d", txn)) txn = 0;
+    if (!$value$plusargs("TXW=%h", txw)) txw = 64'd0;
     if (!$value$plusargs("CRC8=%d", crc8)) crc8 = 0;
     if (!$value$plusargs("STIM=%d", stim)) stim = 0;
     if (!$value$plusargs("SPIMODE=%d", spi_mode)) spi_mode = 0;
@@ -308,9 +318,15 @@ module tb_diff;
       host_wr_crc8(8'h01);
     end
     if (tx0 >= 0) host_tx_push(8'h00, tx0[7:0]);
+    // Lane 0 bytes, first byte in the top bits. The FIFO holds four; the rest follow
+    // while the program runs.
+    for (tx_i = 0; tx_i < txn && tx_i < 4; tx_i = tx_i + 1)
+      host_tx_push(8'h00, txw[8*(txn-1-tx_i) +: 8]);
     host_cmd2(8'h08, mask[7:0]);
     set_ui_bit(3, 1);
     settle(8);
+    for (tx_i = 4; tx_i < txn; tx_i = tx_i + 1)
+      host_tx_push(8'h00, txw[8*(txn-1-tx_i) +: 8]);
     if (stim == 5) begin
       settle(16);
       set_ui_bit(5, 1);
