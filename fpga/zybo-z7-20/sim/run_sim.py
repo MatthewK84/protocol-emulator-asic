@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: © 2026 Matthew Kolakowski
 # SPDX-License-Identifier: Apache-2.0
-"""Simulate the Zybo wrapper: it must pass wired and fail with a jumper missing."""
+"""Simulate the Zybo wrapper: it must pass wired, and fail with a jumper or the ROM missing."""
 
 from __future__ import annotations
 
@@ -9,14 +9,30 @@ import subprocess
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 BOARD: Path = Path(__file__).resolve().parents[1]
 SRC: Path = BOARD.parents[1] / "src"
-CASES: tuple[tuple[int, str], ...] = (
-    (0, "SELFTEST PASS tests=6"),
-    (1, "SELFTEST FAIL test=1"),
-    (2, "SELFTEST FAIL test=2"),
+ROM_WORDS: int = 4096
+
+
+@dataclass(frozen=True)
+class Case:
+    """One run: which jumper is left out, what the ROM holds, and the verdict."""
+
+    name: str
+    cut: int
+    rom: str
+    want: str
+
+
+# Vivado fills block RAM with zeros when the ROM file is missing.
+CASES: tuple[Case, ...] = (
+    Case("wired", 0, "script", "SELFTEST PASS tests=6"),
+    Case("no JE1-JE7", 1, "script", "SELFTEST FAIL test=1"),
+    Case("no JE2-JE3", 2, "script", "SELFTEST FAIL test=2"),
+    Case("empty ROM", 0, "zeros", "SELFTEST FAIL test=0"),
 )
 
 
@@ -30,10 +46,15 @@ def compile_bench(work: Path) -> Path:
     return vvp
 
 
-def run_case(vvp: Path, cut: int) -> str:
+def run_case(vvp: Path, case: Case) -> str:
+    folder: Path = vvp.parent
+    if case.rom == "zeros":
+        folder = vvp.parent / "empty"
+        folder.mkdir()
+        (folder / "selftest.hex").write_text("00000\n" * ROM_WORDS, encoding="utf-8")
     done = subprocess.run(
-        ["vvp", "-n", str(vvp), f"+cut={cut}"],
-        cwd=vvp.parent, capture_output=True, text=True, check=True, timeout=300,
+        ["vvp", "-n", str(vvp), f"+cut={case.cut}"],
+        cwd=folder, capture_output=True, text=True, check=True, timeout=300,
     )
     return done.stdout.strip()
 
@@ -42,11 +63,11 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as name:
         vvp: Path = compile_bench(Path(name))
         with ThreadPoolExecutor(max_workers=len(CASES)) as pool:
-            outputs: list[str] = list(pool.map(lambda case: run_case(vvp, case[0]), CASES))
+            outputs: list[str] = list(pool.map(lambda case: run_case(vvp, case), CASES))
     status: int = 0
-    for (cut, want), got in zip(CASES, outputs):
-        ok: bool = got.startswith(want)
-        print(f"{'ok  ' if ok else 'FAIL'} missing jumper {cut or 'none'}: {got}")
+    for case, got in zip(CASES, outputs):
+        ok: bool = got.startswith(case.want)
+        print(f"{'ok  ' if ok else 'FAIL'} {case.name}: {got}")
         status |= int(not ok)
     return status
 

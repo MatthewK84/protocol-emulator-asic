@@ -128,7 +128,7 @@ def build() -> list[int]:
         image: list[int] = read_hex(ROOT / "programs" / f"{test.program}.hex")
         script.append(word(OP_TEST, number))
         script += frame([ID], [0xD2, 0xC2]) + load(image) + body(test.kind)
-    script.append(word(OP_END))
+    script.append(word(OP_END, len(TESTS)))
     if len(script) > ROM_WORDS:
         raise ValueError(f"script needs {len(script)} words, the ROM holds {ROM_WORDS}")
     return script

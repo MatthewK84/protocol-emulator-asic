@@ -342,7 +342,7 @@
       ["RP2350 hardware bench", statusHtml("warn", "NOT RUN"), "host/pe_loader.py runs against the simulated chip"],
       ["Formal properties", statusHtml("ok", "PASS"), "9 of 9 proofs by unbounded k-induction; 12 of 12 mutants caught"],
       ["Hardcaml co-simulation", statusHtml("ok", "PASS"), "every program, every clock, against src/ and the Rust model"],
-      ["Hardcaml equivalence", statusHtml("ok", "PASS"), "8 modules proved; lane, host loader and core bounded to depth 6, 16 and 4"],
+      ["Hardcaml equivalence", statusHtml("ok", "PASS"), "11 of 11 modules proved, unbounded; 4 of 4 mutants caught"],
       ["Fuzzing", statusHtml("ok", "PASS"), "93 of 93 coverage bins, no mismatch"],
       ["Yosys EQY", statusHtml("warn", "NOT RUN"), "gated off in the LibreLane run"]
     ]);

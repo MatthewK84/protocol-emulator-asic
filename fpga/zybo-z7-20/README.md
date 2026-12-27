@@ -7,7 +7,7 @@ them through jumper wires, and shows the verdict on an LED.
 
 **Status: not run on hardware.** No Vivado report or board result exists in this
 repository yet. What has been checked: the wrapper passes in simulation, fails when
-a jumper is missing, and has no pin that two drivers fight over; the pins match
+a jumper or the test ROM is missing, and has no pin that two drivers fight over; the pins match
 Digilent's master XDC; Yosys maps it to 7-series cells with no errors.
 
 ## You need
@@ -26,13 +26,14 @@ vivado -mode batch -source program.tcl -tclargs 60
 python3 report.py build/60
 ```
 
-The script stops before the bitstream if timing fails. An FPGA is slower than the
+The script stops before the bitstream if timing fails or the test ROM did not load. An FPGA is slower than the
 ASIC in some paths, so if 60 MHz fails, build 33 and use that in the next command
 too. Set JP5 to JTAG and JP6 to match your power source.
 
 ## Wire it
 
-Power the board off first. Use Pmod JE only: it is the one PL port with 200 ohm
+The FPGA forgets its bitstream at power-off, so wire the board before you load it, or
+load it again afterwards. Power the board off first. Use Pmod JE only: it is the one PL port with 200 ohm
 series resistors, so a wiring slip will not short two drivers.
 
 | Wire | Signals | Used by |
@@ -50,8 +51,8 @@ Set SW0 and SW1 down, then press BTN0. The test takes about 6 ms.
 | LD6 | Meaning |
 | --- | --- |
 | Blue | Running |
-| Green | All six passed |
-| Red | Failed; LD0 to LD3 show the test number in binary |
+| Green | All six passed; LD1 and LD2 are lit (the number 6) |
+| Red | Failed; LD0 to LD3 show the test number in binary, or 0 if the test ROM is empty |
 
 | Test | Program | Checks |
 | --- | --- | --- |
@@ -61,7 +62,7 @@ Set SW0 and SW1 down, then press BTN0. The test takes about 6 ms.
 
 Checklist:
 
-- [ ] Wired: LD6 goes green.
+- [ ] Wired: LD6 goes green and LD1 and LD2 are lit.
 - [ ] Remove JE1-JE7 and press BTN0: red, LEDs show 1.
 - [ ] Refit it, remove JE2-JE3, press BTN0: red, LEDs show 2.
 - [ ] Refit both and raise SW1: the test repeats and LD6 stays green. LD0 to LD3
@@ -119,7 +120,7 @@ error if one is missing.
 ## Without Vivado
 
 ```sh
-python3 sim/run_sim.py          # wired, and with each jumper missing
+python3 sim/run_sim.py          # wired, each jumper missing, and an empty ROM
 python3 check.py Zybo-Z7-Master.xdc   # the argument is optional
 ```
 

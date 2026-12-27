@@ -45,8 +45,8 @@ CI runs all of these on every push, except where noted.
 | Formal properties | `python3 formal/run_formal.py` | 9 of 9 proved, unbounded; 12 of 12 mutants caught |
 | Differential co-simulation | `python3 scripts/diff_cosim.py` | 24 programs, 914188 cycles, no mismatch |
 | Fuzzing | `python3 scripts/fuzz.py --seed 1 --cases 400` | No mismatch, 93 of 93 coverage bins; new seed every night |
-| Hardcaml equivalence | `python3 formal/equiv/run_equiv.py` | 8 modules proved, 3 bounded |
-| Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | 39 tests pass, no warnings |
+| Hardcaml equivalence | `python3 formal/equiv/run_equiv.py` | 11 of 11 modules proved; 4 of 4 mutants caught |
+| Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | 44 tests pass, no warnings |
 | Lint | `iverilog -g2005 -Wall`, `verilator --lint-only -Wall` | Clean |
 | Power of Ten audit | `python3 scripts/power_of_ten_audit.py` | No unwaived violation |
 | Zybo wrapper | `fpga_wrapper` job in `test.yaml` | Simulation passes; Vivado not run |
@@ -215,23 +215,33 @@ the sticky fault for bad operands. Bounded equivalence had missed that one.
 | `pe_fifo` | `equiv_induct` | PROVED k-induction | |
 | `pe_edge_sync` | `equiv_induct` | PROVED k-induction | |
 | `pe_regfile` | `equiv_induct` | PROVED k-induction | |
-| `pe_lane` | `miter` + `sat -seq 6` | BOUNDED depth 6 | Induction did not close; BMC found no counterexample |
-| `host_loader` | `miter` + `sat -seq 16` | BOUNDED depth 16 | Induction did not close; BMC found no counterexample |
-| `pe_core` | `miter` + `sat -seq 4` | BOUNDED depth 4 | `src` IMEM uses `formal/equiv/sram_stub.v`; Hardcaml uses its behavioral RAM |
+| `pe_lane` | `scorr` + `pdr` | PROVED unbounded | Debug outputs stripped on the Hardcaml side |
+| `host_loader` | `scorr` + `pdr` | PROVED unbounded | |
+| `pe_core` | `scorr` + `pdr` | PROVED unbounded | Instruction memory cut out; see below |
+
+The last three used to be checked for 6, 16, and 4 clocks only. They now hold for runs of
+any length: ABC pairs up the registers itself, because Hardcaml emits most of them without
+a name. [formal/equiv/README.md](../formal/equiv/README.md) explains the method and what
+it assumes about the instruction memory. A module that is not fully proved fails the run.
 
 ```sh
 eval $(opam env)
 python3 formal/equiv/run_equiv.py
 ```
 
-The same command runs the negative mutation test. It copies `src/pe_alu.v` to a
-temporary directory, changes the AND case into OR, and requires Yosys to fail
-the equivalence check. Captured result:
+The same command puts one bug into a copy of `src/` for each of `pe_alu`, `pe_lane`,
+`host_loader`, and the instruction memory in `pe_core`. Each must give a counterexample,
+and all four do. A solver error or a timeout does not count as caught.
 
-```
-mutated src/pe_alu.v AND->OR in /tmp/pe_alu_mut_.../pe_alu.v; suite status=FAIL; yosys_caught=True
-MUTATION CAUGHT
-```
+## Ethernet transmit at 10 Mbps
+
+The lane is fast enough and the host link is not. `toolchain/tests/eth_tx_10m.s` sends whole
+frames at 6 clocks per bit with the preamble and a CRC-32 computed on the way, and
+`eth_tx_10m.rs` checks every clock for 1 to 1514 bytes. The test keeps the FIFO full, which
+the chip cannot do today, so the program is a feasibility test and not in `programs/`. One
+300-byte frame was also run by hand on `src/` with 12 ns of pad delay and the FIFO outputs
+forced: all 14976 clocks were right. That run is not in CI. See
+[architecture.md](architecture.md#area-and-what-limits-the-design) for what it would take.
 
 ## What was not run
 
@@ -255,7 +265,7 @@ repository, in two stages.
    toolchain, the cut-through and wire-format work, the Hardcaml model, differential
    co-simulation, equivalence checks, the audit script, and the documentation site.
 2. **Claude Code** (commits after pull request #27): the 60 MHz fetch path, the unbounded
-   proofs and mutation check, the fuzzer, streaming CRC, the benchmark, the USB, JTAG, and
+   proofs and mutation checks, the fuzzer, streaming CRC, the benchmark, the USB, JTAG, and
    Ethernet programs, the Zybo build, the RP2350 loader, the Pmod design, the harden
    sweeps, and this documentation pass.
 
@@ -263,7 +273,15 @@ The second stage found and fixed bugs in the first: the `SYNC` bit helpers did n
 per bit, back-to-back FIFO instructions were wrong, a second watchdog timeout fired at
 once, `HOST_STEP` never executed, and a CRC read right after a step was stale.
 
-The author set the goals, approved the plan for the second stage, and merged the first stage.
+The author set the goals and made these decisions:
+
+- The two-lane design, to align with Jane Street's trading requirements.
+- Which protocols to support. They had to fit the contest parameters and run on a board the
+  author owns, the Zybo Z7-20, so that the entry is more than a toy.
+- Holding the code to the Power of Ten rules, adapted for this repository in
+  [power-of-ten.md](power-of-ten.md).
+- What gets merged. The author approved the plan for the second stage and merged both stages.
+
 The agents ran the checks listed here, and the silicon numbers are read from GitHub
 Actions artifacts, not typed from memory.
 
