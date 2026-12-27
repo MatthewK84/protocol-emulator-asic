@@ -23,7 +23,7 @@ module selftest #(
     output reg [15:0] passes
 );
   localparam integer DEPTH = 4096;
-  localparam [3:0] OP_END = 4'd0;     // all tests passed
+  localparam [3:0] OP_END = 4'd0;     // a = number of tests; passes only if the last one ran
   localparam [3:0] OP_TEST = 4'd1;    // a = test number; resets the chip
   localparam [3:0] OP_SEND = 4'd2;    // a[0] = last byte of frame, b = byte
   localparam [3:0] OP_EXPECT = 4'd3;  // as SEND, but b is the expected reply
@@ -88,10 +88,16 @@ module selftest #(
           timer <= 16'd16;
           case (op)
             OP_END: begin
-              pass <= 1'b1;
-              if (passes != 16'hFFFF) passes <= passes + 16'd1;
-              pc <= 12'd0;
-              state <= repeat_en ? S_FETCH : S_DONE;
+              // An empty ROM reads as OP_END with a = 0 and must not pass.
+              if (test != 4'd0 && test == arg_a[3:0]) begin
+                pass <= 1'b1;
+                if (passes != 16'hFFFF) passes <= passes + 16'd1;
+                pc <= 12'd0;
+                state <= repeat_en ? S_FETCH : S_DONE;
+              end else begin
+                fail <= 1'b1;
+                state <= S_DONE;
+              end
             end
             OP_TEST: begin
               test <= arg_a[3:0];

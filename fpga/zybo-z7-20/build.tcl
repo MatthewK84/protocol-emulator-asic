@@ -32,6 +32,8 @@ foreach file [lsort [glob [file join $root src *.v]]] {
 }
 # $readmemh finds selftest.hex in the working directory.
 cd $out
+# A ROM file that does not load is only a critical warning. Make it stop the build.
+set_msg_config -id {Synth 8-4445} -new_severity ERROR
 read_verilog $sources
 read_verilog [lsort [glob [file join $here rtl *.v]]]
 read_xdc [file join $here zybo_z7_20.xdc]
