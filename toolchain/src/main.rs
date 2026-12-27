@@ -5,13 +5,14 @@ use pe_toolchain::check::check_image;
 use pe_toolchain::cosim::replay;
 use pe_toolchain::coverage::Coverage;
 use pe_toolchain::disasm::disasm;
+use pe_toolchain::fuzz::generate;
 use pe_toolchain::hex::{dump_stdout, read_hex, read_images, write_hex};
 use pe_toolchain::isa::IMEM_WORDS;
 use pe_toolchain::sim::Machine;
 use std::env;
 use std::fs;
 use std::io::BufReader;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process;
 
 fn main() {
@@ -20,7 +21,7 @@ fn main() {
     let cmd = match args.next() {
         Some(c) => c,
         None => {
-            eprintln!("usage: pe-toolchain <assemble|disasm|check|sim|cosim> ...");
+            eprintln!("usage: pe-toolchain <assemble|disasm|check|sim|cosim|fuzz> ...");
             process::exit(2);
         }
     };
@@ -30,6 +31,7 @@ fn main() {
         "check" => cmd_check(args.next()),
         "sim" => cmd_sim(args.next(), args.next()),
         "cosim" => cmd_cosim(args.next(), args.next(), args.next()),
+        "fuzz" => cmd_fuzz(args),
         _ => {
             eprintln!("unknown command '{cmd}'");
             2
@@ -177,6 +179,71 @@ fn cmd_sim(path: Option<String>, cycles: Option<String>) -> i32 {
             1
         }
     }
+}
+
+struct FuzzArgs {
+    seed: u64,
+    first: u64,
+    cases: u64,
+    out: PathBuf,
+}
+
+fn parse_fuzz_args(mut args: impl Iterator<Item = String>) -> Result<FuzzArgs, String> {
+    let mut parsed = FuzzArgs {
+        seed: 1,
+        first: 0,
+        cases: 100,
+        out: PathBuf::new(),
+    };
+    while let Some(flag) = args.next() {
+        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        let number = value.parse::<u64>().map_err(|_| format!("bad {flag}"));
+        match flag.as_str() {
+            "--seed" => parsed.seed = number?,
+            "--first" => parsed.first = number?,
+            "--cases" => parsed.cases = number?,
+            "--out" => parsed.out = PathBuf::from(value),
+            _ => return Err(format!("unknown option {flag}")),
+        }
+    }
+    if parsed.out.as_os_str().is_empty() || parsed.cases == 0 {
+        return Err("need --out <dir> and at least one case".to_string());
+    }
+    Ok(parsed)
+}
+
+fn cmd_fuzz(args: impl Iterator<Item = String>) -> i32 {
+    match parse_fuzz_args(args).and_then(|a| write_cases(&a)) {
+        Ok(cycles) => {
+            println!("CYCLES {cycles}");
+            0
+        }
+        Err(e) => {
+            eprintln!("fuzz: {e}\nfuzz --seed <N> --cases <N> [--first <N>] --out <dir>");
+            2
+        }
+    }
+}
+
+/// Write `images.hex` and `stim.hex` for cases `first .. first + cases`.
+fn write_cases(args: &FuzzArgs) -> Result<usize, String> {
+    let mut images = String::new();
+    let mut stim = String::new();
+    let mut cycles = 0usize;
+    let mut k = 0u64;
+    while k < args.cases {
+        let case = generate(args.seed, args.first + k);
+        images.extend(case.image.iter().map(|w| format!("{w:04X}\n")));
+        stim.extend(case.stim.iter().map(|w| format!("{w:06X}\n")));
+        cycles += case.stim.len();
+        k += 1;
+    }
+    let write = |name: &str, text: String| {
+        fs::write(args.out.join(name), text).map_err(|e| format!("write {name}: {e}"))
+    };
+    write("images.hex", images)?;
+    write("stim.hex", stim)?;
+    Ok(cycles)
 }
 
 fn cmd_cosim(images: Option<String>, trace: Option<String>, flag: Option<String>) -> i32 {

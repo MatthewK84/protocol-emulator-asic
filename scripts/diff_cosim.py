@@ -32,6 +32,7 @@ CFG = {
     "i2c_write": {"mask": 1, "tx0": 0x5A, "run": 3500, "stim": 3},
     "i2c_400k_note": {"mask": 1, "tx0": 0x5A, "run": 2000, "stim": 3},
     "crc_frame": {"mask": 1, "tx0": 0x31, "run": 700, "stim": 0},
+    "crc_stream": {"mask": 3, "tx0": 0x08, "run": 3000, "stim": 4},
     "cross_trigger": {"mask": 3, "tx0": -1, "run": 400, "stim": 0},
     "cutthru_tx": {"mask": 1, "tx0": -1, "run": 1000, "stim": 0},
     "cutthru_rx": {"mask": 1, "tx0": -1, "run": 400, "stim": 5},
@@ -69,42 +70,32 @@ def emit_and_rename() -> Path:
     return renamed
 
 
-def compile_tb(hc_dir: Path) -> Path:
-    vvp = WORK / "tb_diff.vvp"
-    srcs = [
-        SRC / "project.v",
-        SRC / "pe_sync2.v",
-        SRC / "pe_fifo.v",
-        SRC / "pe_watchdog.v",
-        SRC / "pe_alu.v",
-        SRC / "pe_crc.v",
-        SRC / "pe_edge_sync.v",
-        SRC / "pe_imem.v",
-        SRC / "pe_decode.v",
-        SRC / "pe_regfile.v",
-        SRC / "pe_trig.v",
-        SRC / "pe_latmon.v",
-        SRC / "pe_lane.v",
-        SRC / "host_loader.v",
-        SRC / "pe_core.v",
-        TEST / "sram_model" / "RM_IHPSG13_1P_256x16_c2_bm_bist.v",
-        TEST / "sram_model" / "RM_IHPSG13_1P_core_behavioral_bm_bist.v",
-        TEST / "diff_cosim" / "tb_diff.v",
-    ]
-    srcs.extend(sorted(hc_dir.glob("*.v")))
-    cmd = [
-        "iverilog",
-        "-g2005",
-        "-DFUNCTIONAL",
-        "-DSIM",
-        "-I",
-        str(SRC),
-        "-I",
-        str(TEST / "diff_cosim"),
-        "-o",
-        str(vvp),
-    ] + [str(p) for p in srcs]
-    must(cmd)
+RTL_FILES = (
+    "project.v",
+    "pe_sync2.v",
+    "pe_fifo.v",
+    "pe_watchdog.v",
+    "pe_alu.v",
+    "pe_crc.v",
+    "pe_edge_sync.v",
+    "pe_imem.v",
+    "pe_decode.v",
+    "pe_regfile.v",
+    "pe_trig.v",
+    "pe_latmon.v",
+    "pe_lane.v",
+    "host_loader.v",
+    "pe_core.v",
+)
+
+
+def compile_bench(bench: Path, hc_dir: Path, vvp: Path, src: Path = SRC) -> Path:
+    """Compile a testbench with src/ RTL, the SRAM model, and renamed Hardcaml RTL."""
+    files = [src / name for name in RTL_FILES]
+    files += sorted((TEST / "sram_model").glob("*.v"))
+    files += [bench, *sorted(hc_dir.glob("*.v"))]
+    flags = ["-g2005", "-DFUNCTIONAL", "-DSIM", "-I", str(src), "-I", str(TEST / "diff_cosim")]
+    must(["iverilog", *flags, "-o", str(vvp), *map(str, files)])
     return vvp
 
 
@@ -173,7 +164,7 @@ def main() -> int:
     args = parser.parse_args()
     WORK.mkdir(parents=True, exist_ok=True)
     hc_dir = emit_and_rename()
-    vvp = compile_tb(hc_dir)
+    vvp = compile_bench(TEST / "diff_cosim" / "tb_diff.v", hc_dir, WORK / "tb_diff.vvp")
     names = [args.program] if args.program else program_names()
     total_cycles = 0
     if args.inject_fault:

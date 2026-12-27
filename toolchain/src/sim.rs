@@ -287,6 +287,10 @@ struct LaneIn {
     trig: u8,
     cycle: u16,
     crc: CrcCfg,
+    // Flops that this same clock may overwrite; the instruction sees the old value.
+    maj: bool,
+    jmp_pin: u8,
+    cutthru: bool,
 }
 
 /// FIFO strobes a lane raises during the cycle.
@@ -476,6 +480,9 @@ impl Machine {
             trig: self.trig,
             cycle: self.cycle,
             crc: self.crc_cfg[li],
+            maj: self.lane[li].es.maj,
+            jmp_pin: self.lane[li].jmp_pin,
+            cutthru: self.lane[li].cutthru,
         };
         let l = &mut self.lane[li];
         let sample = l.sync_pin;
@@ -629,7 +636,7 @@ impl Lane {
             OP_TRIG => next = self.exec_trig(ins),
             OP_CRC => self.exec_crc(ins, env),
             OP_TSCAP => self.ts = env.cycle,
-            OP_SYNC => next = self.exec_sync(ins, env.pins),
+            OP_SYNC => next = self.exec_sync(ins, env),
             OP_CFG => self.config(rd as u8, (ins & 0xFF) as u8),
             OP_GET => self.regs[rd] = self.get(rs as u8, env),
             _ => {
@@ -693,7 +700,7 @@ impl Lane {
 
     fn jmp_take(&self, cond: u8, env: &LaneIn) -> bool {
         let acc = self.regs[REG_ACC as usize];
-        let p = pin(env.pins, self.jmp_pin);
+        let p = pin(env.pins, env.jmp_pin);
         match cond {
             0 => true,
             1 => acc == 0,
@@ -721,7 +728,7 @@ impl Lane {
         self.fifo_pull = ins & (1 << 10) != 0;
         let out = self.fifo_go(env, self.fifo_pull);
         let done = out.tx_pop || out.rx_push.is_some();
-        if done || self.cutthru {
+        if done || env.cutthru {
             self.tmo = !done;
             return (out, true);
         }
@@ -759,7 +766,7 @@ impl Lane {
         }
     }
 
-    fn exec_sync(&mut self, ins: u16, pins: u8) -> bool {
+    fn exec_sync(&mut self, ins: u16, env: &LaneIn) -> bool {
         let id = (ins & 3) as u8;
         self.sync_pin = id;
         let acc = match (ins >> 8) & 7 {
@@ -773,10 +780,10 @@ impl Lane {
                 self.begin_stall(ST_SYNC);
                 return false;
             }
-            2 => self.es.nrzi(pin(pins, id)),
+            2 => self.es.nrzi(pin(env.pins, id)),
             3 => ((self.es.drop as u8) << 1) | self.es.err as u8,
-            4 => self.es.manchester(pin(pins, id)),
-            _ => self.es.maj as u8,
+            4 => self.es.manchester(pin(env.pins, id)),
+            _ => env.maj as u8,
         };
         self.regs[REG_ACC as usize] = acc;
         true

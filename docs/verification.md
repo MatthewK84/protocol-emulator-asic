@@ -215,7 +215,7 @@ compares every clock:
 Every `programs/*.s` image is loaded through the host loader:
 `uart_tx`, `uart_rx`, `spi_mode0`..`spi_mode3`, `i2c_write`, `i2c_400k_note`,
 `crc_frame`, `cross_trigger`, `cutthru_fwd`, `cutthru_loop`, `cutthru_rx`,
-`cutthru_tx`, `cutthru_xt`, `wire_frame`, and `wire_frame_tx`.
+`crc_stream`, `cutthru_tx`, `cutthru_xt`, `wire_frame`, and `wire_frame_tx`.
 
 ```sh
 eval $(opam env)
@@ -233,7 +233,7 @@ Captured fault-injection trace:
 MISMATCH cycle=41 signal=uo_out expected=0xe actual=0xf instr=0x0000 program=crc_frame seed=1
 ```
 
-A local run of all 17 programs compared 467012 cycles with 100% pin and
+A local run of all 18 programs compared 515948 cycles with 100% pin and
 architectural agreement between `src/`, Hardcaml, and the Rust model.
 
 The Rust model is checked on every program and every clock. The testbench writes
@@ -244,6 +244,37 @@ and timestamps. There is no alignment search and no cycle of slack.
 
 Only non-zero words go through the host loader; the testbench zero-fills the rest
 of the memory directly.
+
+## Fuzzing
+
+`scripts/fuzz.py` runs random programs, pin activity, host frames, pauses, single
+steps, and resets through `src/`, Hardcaml, and the Rust model at once. All three
+must agree on every clock.
+
+```sh
+python3 scripts/fuzz.py --seed 1 --cases 400            # what CI runs on each push
+python3 scripts/fuzz.py --seed 1 --first 17 --cases 1   # replay one case exactly
+```
+
+- A case depends only on the seed and its index.
+- Host traffic includes unknown opcodes, bad lanes, frames that are too short or
+  too long, and chip select dropped in the middle of a byte.
+- Resets go through `rst_n`, `ena`, or both, in the middle of execution.
+- Some clocks carry a pin glitch between edges, which nothing may notice.
+- Coverage must be complete: 93 bins over every opcode and sub-operation, every
+  host opcode, and 20 events such as branch directions, full FIFOs, watchdog and
+  event exits, zero and non-zero CRC residues, cross-lane triggers, and stuffing
+  errors. A missing bin fails the run.
+- A failure is shrunk and written to `test/regressions/`. Every saved case is
+  replayed first on each run.
+
+Local run: seed 20261227, 600 cases, 780594 clocks, no mismatch, 93 of 93 bins.
+CI runs seed 1 on each push and a new date-based seed every night.
+
+The fuzzer found two disagreements when it was first run, both in the reference
+models and not in `src/`. The Rust model read the majority vote one clock early.
+Hardcaml returned FIFO data for `RX_POP` with an illegal lane and did not raise
+the sticky fault for bad operands. Bounded equivalence had missed that one.
 
 ## Hardcaml formal equivalence
 
