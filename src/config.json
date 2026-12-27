@@ -17,8 +17,12 @@
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds. 16.66 ns covers a 60 MHz clock.",
-  "//": "Hardened at 16.67 ns with +2.32 ns setup slack on the slow corner (e7ee14f).",
+  "//": "Hardened with +2.19 ns setup slack on the slow corner. See docs/architecture.md.",
   "CLOCK_PERIOD": 16.66,
+
+  "//": "Repair slew and capacitance to 60% of the limit. Clears every logic-cell slew violation.",
+  "DESIGN_REPAIR_MAX_SLEW_PCT": 40,
+  "DESIGN_REPAIR_MAX_CAP_PCT": 40,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
