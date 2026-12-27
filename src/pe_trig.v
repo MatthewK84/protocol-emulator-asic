@@ -30,12 +30,14 @@ module pe_trig (
   end
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
-    if (!rst_n) begin
+    assert (any_trig == (|lines));
+    if (f_past_valid && !$past(rst_n)) begin
       assert (lines == 4'd0);
-    end
-    if (rst_n) begin
-      assert (any_trig == (|lines));
     end
   end
 `endif

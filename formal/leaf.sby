@@ -1,0 +1,19 @@
+[options]
+mode prove
+depth 3
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_decode.v pe_alu.v pe_regfile.v pe_trig.v pe_sync2.v leaf_props.v
+prep -flatten -top leaf_props
+
+[files]
+../src/pe_decode.v
+../src/pe_alu.v
+../src/pe_regfile.v
+../src/pe_trig.v
+../src/pe_sync2.v
+../src/pe_isa.vh
+props/leaf_props.v

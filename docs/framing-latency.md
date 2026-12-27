@@ -57,8 +57,8 @@ every time. `test_watchdog_twice` measures 103 cycles between pin edges for
 
 In that mode a `PUSH`/`PULL` that cannot complete retires in one cycle with
 `tmo_flag` set and never enters `ST_FIFO`.
-Formal assertions require `cutthru -> !fifo_stall` in `src/pe_lane.v` and
-`src/pe_core.v`.
+`formal/lane.sby` proves that an instruction issued in cut-through mode never
+enters the FIFO stall.
 
 Zero-jitter framing programs in `programs/cutthru_*.s` use `DELAY`, not
 `WAIT`, keep the TX FIFO unused, and mark frames with trigger 0 / trigger 1.

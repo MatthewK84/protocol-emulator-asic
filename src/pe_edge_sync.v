@@ -99,10 +99,8 @@ module pe_edge_sync (
 
 `ifdef FORMAL
   always @(posedge clk) begin
-    if (rst_n && !clear) begin
-      assert (osr_n == 4'd1 || osr_n == 4'd2 || osr_n == 4'd4 || osr_n == 4'd8);
-      assert (!(rise && fall));
-    end
+    assert (osr_n == 4'd1 || osr_n == 4'd2 || osr_n == 4'd4 || osr_n == 4'd8);
+    assert (!(rise && fall));
   end
 `endif
 endmodule

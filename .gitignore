@@ -12,9 +12,9 @@ __pycache__/
 test/results.xml
 test/gate_level_netlist.v
 toolchain/target
-formal/fifo
-formal/watchdog
-formal/latmon
+formal/*/
+!formal/equiv/
+!formal/props/
 formal/equiv/work
 _site/
 hardcaml/_build/

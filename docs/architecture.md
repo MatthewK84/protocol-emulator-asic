@@ -65,7 +65,9 @@ Lane 0 resets to PC 0. Lane 1 resets to PC 128.
 | uio[3:0] | L0_P0..P3 | Lane 0 protocol pins |
 | uio[7:4] | L1_P0..P3 | Lane 1 protocol pins |
 
-When `ena=0` or `rst_n=0`, all outputs and output enables are driven to 0.
+`ena=0` drives all outputs and output enables to 0 at once. Reset is synchronous:
+`rst_n=0` clears the protocol pins and their enables on the next rising clock
+edge, and `uo_out` then reads `0x0E` (ready, both lanes halted).
 
 ## 16-bit ISA
 

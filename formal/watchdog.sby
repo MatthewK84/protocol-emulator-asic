@@ -1,13 +1,14 @@
 [options]
-mode bmc
-depth 20
+mode prove
+depth 2
 
 [engines]
 smtbmc z3
 
 [script]
-read -formal pe_watchdog.v
-prep -top pe_watchdog
+read -formal pe_watchdog.v watchdog_props.v
+prep -flatten -top watchdog_props
 
 [files]
 ../src/pe_watchdog.v
+props/watchdog_props.v

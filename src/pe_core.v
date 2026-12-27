@@ -259,21 +259,19 @@ module pe_core (
   assign uio_oe  = ena ? {pin_oe1, pin_oe0} : 8'd0;
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
     if (!ena) begin
       assert (uio_oe == 8'd0);
+      assert (uio_out == 8'd0);
+      assert (uo_out == 8'd0);
     end
-    if (core_rst_n) begin
-      assert (tx0_lvl <= 3'd4);
-      if (cutthru0) begin
-        assert (fifo_stall0 == 1'b0);
-      end
-      if (cutthru1) begin
-        assert (fifo_stall1 == 1'b0);
-      end
-      if (lat_frames >= 16'd1) begin
-        assert (lat_min <= lat_max);
-      end
+    if (f_past_valid && !$past(core_rst_n)) begin
+      assert (uio_oe == 8'd0);
+      assert (uio_out == 8'd0);
     end
   end
 `endif

@@ -1,0 +1,31 @@
+[options]
+mode prove
+depth 4
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_decode.v pe_regfile.v pe_alu.v pe_watchdog.v pe_crc.v pe_edge_sync.v pe_lane.v pe_sync2.v pe_fifo.v pe_trig.v pe_latmon.v pe_imem.v host_loader.v pe_core.v project.v sram_abs.v top_props.v
+prep -flatten -top top_props
+
+[files]
+../src/pe_decode.v
+../src/pe_regfile.v
+../src/pe_alu.v
+../src/pe_watchdog.v
+../src/pe_crc.v
+../src/pe_edge_sync.v
+../src/pe_lane.v
+../src/pe_sync2.v
+../src/pe_fifo.v
+../src/pe_trig.v
+../src/pe_latmon.v
+../src/pe_imem.v
+../src/host_loader.v
+../src/pe_core.v
+../src/project.v
+../src/pe_isa.vh
+../src/pe_host.vh
+props/sram_abs.v
+props/top_props.v

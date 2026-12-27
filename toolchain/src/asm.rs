@@ -286,6 +286,9 @@ fn encode_alu(mnem: &str, a: Option<&str>, b: Option<&str>) -> Result<u16, Strin
     } else {
         parse_u8(b.unwrap_or("1"))?
     };
+    if op < 2 && !(1..=7).contains(&imm) {
+        return Err("shift distance must be 1..7".to_string());
+    }
     if imm > 31 {
         return Err("ALU immediate must be 0..31".to_string());
     }

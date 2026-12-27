@@ -49,8 +49,7 @@ Commands and outcomes:
 | Rust fmt | `cargo fmt --check` | Pass |
 | Rust clippy | `cargo clippy --all-targets -- -D warnings` | Pass |
 | Rust test | `cargo test` | 4 tests passed |
-| Formal FIFO | `sby -f formal/fifo.sby` | PASS, BMC depth 20 |
-| Formal watchdog | `sby -f formal/watchdog.sby` | PASS, BMC depth 20 |
+| Formal properties | `python3 formal/run_formal.py` | 9 of 9 PASS, unbounded k-induction; 12 of 12 mutants caught |
 
 ## Tiny Tapeout CI on `075cc91` baseline
 
@@ -177,14 +176,22 @@ The suite is pin-level and GLS-safe under `-DGL_TEST`:
 
 ## Formal properties
 
-`formal/latmon.sby` exists for the latency monitor. This file records local
-PASS results for FIFO and watchdog BMC only.
+`python3 formal/run_formal.py`, local run with Yosys 0.33, SymbiYosys 0.72, z3:
 
-- FIFO count stays within 0..4; empty and full match the count; reset clears it.
-- Watchdog count stays within 0..65536; reset clears it.
+| Job | Mode | Induction depth | Result |
+| --- | --- | --- | --- |
+| `crc` | prove (unbounded) | 2 | PASS |
+| `edge_sync` | prove (unbounded) | 2 | PASS |
+| `fifo` | prove (unbounded) | 2 | PASS |
+| `host_loader` | prove (unbounded) | 3 | PASS |
+| `lane` | prove (unbounded) | 3 | PASS |
+| `latmon` | prove (unbounded) | 3 | PASS |
+| `leaf` | prove (unbounded) | 3 | PASS |
+| `top` | prove (unbounded) | 4 | PASS |
+| `watchdog` | prove (unbounded) | 2 | PASS |
 
-These are bounded proofs of the leaf modules, not a full-chip proof.
-Hardcaml versus `src/` equivalence is reported in the next section.
+The same script breaks 12 lines of RTL one at a time; every matching proof then
+fails. `formal/README.md` lists each property and the limits of the proofs.
 
 ## Differential co-simulation
 

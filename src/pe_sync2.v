@@ -26,13 +26,15 @@ module pe_sync2 #(
   assign sync_out = stage1;
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
-    if (rst_n) begin
-      assert (stage1 == sync_out);
-    end
-    if (!rst_n) begin
-      assert (stage0 == 1'b0);
-      assert (stage1 == 1'b0);
+    assert (stage1 == sync_out);
+    if (f_past_valid && !$past(rst_n)) begin
+      assert (stage0 == RST_VAL);
+      assert (stage1 == RST_VAL);
     end
   end
 `endif

@@ -1,0 +1,15 @@
+[options]
+mode prove
+depth 3
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal host_loader.v host_props.v
+prep -flatten -top host_props
+
+[files]
+../src/host_loader.v
+../src/pe_host.vh
+props/host_props.v

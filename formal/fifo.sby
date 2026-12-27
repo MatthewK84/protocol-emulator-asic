@@ -1,13 +1,14 @@
 [options]
-mode bmc
-depth 20
+mode prove
+depth 2
 
 [engines]
 smtbmc z3
 
 [script]
-read -formal pe_fifo.v
-prep -top pe_fifo
+read -formal pe_fifo.v fifo_props.v
+prep -flatten -top fifo_props
 
 [files]
 ../src/pe_fifo.v
+props/fifo_props.v

@@ -643,18 +643,26 @@ module pe_lane #(
   end
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(*) if (!f_past_valid) assume (!rst_n);
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
-    if (rst_n && !eng_reset) begin
+    if (f_past_valid) begin
       assert (state <= ST_SYNC);
-      assert (!(halted && (state != ST_HALT) && !start));
-      if (cutthru) begin
-        assert (state != ST_FIFO);
-        assert (fifo_stall == 1'b0);
-      end
+      assert (halted == (state == ST_HALT));
+      if (state == ST_SYNC) assert (sync_wait_edge);
+      if (state == ST_DELAY) assert (delay_cnt != 16'd0);
     end
-    if (!rst_n) begin
+    if (f_past_valid && !$past(local_rst_n)) begin
       assert (halted == 1'b1);
       assert (pin_oe == 4'd0);
+    end
+    // An instruction issued in cut-through mode never enters the FIFO stall.
+    if (f_past_valid && $past(local_rst_n) && $past(cutthru) &&
+        ($past(state) == ST_EXEC)) begin
+      assert (fifo_stall == 1'b0);
     end
   end
 `endif

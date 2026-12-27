@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 2
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_crc.v crc_props.v
+prep -flatten -top crc_props
+
+[files]
+../src/pe_crc.v
+props/crc_props.v
