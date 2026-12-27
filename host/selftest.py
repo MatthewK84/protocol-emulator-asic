@@ -17,7 +17,7 @@ class ChipModel:
     def __init__(self) -> None:
         self.ui: int = 0
         self.miso: int = 0
-        self.mem: list[int] = [0xDEAD] * 256
+        self.mem: list[list[int]] = [[0xDEAD] * 256, [0xDEAD] * 256]
         self.log: list[str] = []
         self.bits: list[int] = []
         self.out: list[int] = []
@@ -48,10 +48,11 @@ class ChipModel:
             data.append(int(text, 2))
         if data == [0x01]:
             self.answer(0xD2C2)
-        elif len(data) == 2 and data[0] == 0x03:
-            self.answer(self.mem[data[1]])
+        elif len(data) == 3 and data[0] == 0x14:
+            self.answer(self.mem[data[1]][data[2]])
         elif len(data) == 4 and data[0] == 0x02:
-            self.mem[data[1]] = (data[2] << 8) | data[3]
+            for copy in self.mem:
+                copy[data[1]] = (data[2] << 8) | data[3]
         elif data == [0x0A]:
             self.log.append("engine reset")
         elif len(data) == 2 and data[0] in (0x08, 0x09):
@@ -133,7 +134,8 @@ def main() -> None:
     path: str = here + "/../programs/uart_loop.hex"
     pe_loader.start(path, 3)
     with open(path) as source:
-        assert board.chip.mem == pe_loader.parse_hex(source.read())
+        words: list[int] = pe_loader.parse_hex(source.read())
+    assert board.chip.mem == [words, words]
     assert board.mode == 1
     want: list[str] = ["enable", "uio 0", "clock 10000000", "reset 1", "reset 0"]
     want += ["halt 3", "engine reset", "start 3", "run"]

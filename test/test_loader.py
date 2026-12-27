@@ -71,7 +71,25 @@ def session(port: RtlPort) -> None:
     chip.run(False)
     chip.write_word(200, 0x1234)
     found = error_of(chip.verify, words)
-    assert found == "1 of 256 words differ, first at 200: wrote 0000, read 1234"
+    assert found == "lane 0: 1 of 256 words differ, first at 200: wrote 0000, read 1234"
+
+
+def buffer_session(port: RtlPort) -> None:
+    """One program per lane: lane 1 echoes, lane 0 stays idle."""
+    echo = [0] * 128 + [0x5782, 0x5080, 0x6400, 0x4460, 0x6000, 0x5080] + [0] * 122
+    idle = [0x5000] + [0] * 255
+    chip = pe_loader.Chip(port)
+    chip.load(idle, lane=0)
+    chip.load(echo, lane=1)
+    assert [chip.read_word(lane, 0) for lane in (0, 1)] == [0x5000, 0]
+    chip.buffers(tx_lane=1, rx_lane=1, start_bytes=16)
+    chip.start(2)
+    data = bytes(range(40, 80))
+    chip.send(1, data)
+    assert chip.waiting() == (len(data), False)
+    assert chip.receive(1, 7) + chip.receive(1, 33) == data
+    assert chip.fault() == 0
+    assert "multiple of 8" in error_of(chip.buffers, 1, 1, 5)
 
 
 @cocotb.test()
@@ -80,3 +98,9 @@ async def test_load_verify_and_run(dut):
     wire = cocotb.start_soon(loop_lanes(dut))
     await bridge(session)(RtlPort(dut))
     wire.cancel()
+
+
+@cocotb.test()
+async def test_buffers_and_a_program_per_lane(dut):
+    await reset_dut_hardened(dut)
+    await bridge(buffer_session)(RtlPort(dut))
