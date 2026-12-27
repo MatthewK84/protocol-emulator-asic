@@ -32,8 +32,8 @@
     import { byId, done, format, loadJson, tintedLayer, token } from "./figure.js";
 
     const TAGS = [
-      { key: "lane0", x: 110, y: 78 }, { key: "lane1", x: 392, y: 92 }, { key: "crc", x: 338, y: 268 },
-      { key: "fifo", x: 6, y: 226 }, { key: "host", x: 92, y: 296 }, { key: "sram", x: 74, y: 388 },
+      { key: "lane0", x: 84, y: 262 }, { key: "lane1", x: 128, y: 104 }, { key: "crc", x: 340, y: 130 },
+      { key: "fifo", x: 520, y: 388 }, { key: "host", x: 372, y: 196 }, { key: "sram", x: 74, y: 388 },
     ];
     const DETAIL = {
       lane0: "pins uio[3:0]", lane1: "pins uio[7:4]", crc: "one per lane", fifo: "6 of the 8 memories",
@@ -73,7 +73,7 @@
       const block = plan.blocks.find((b) => b.key === tag.key);
       byId("plan").insertAdjacentHTML("beforeend", `<div class="tag" style="left:${tag.x}px;top:${tag.y}px;--mark:var(--block-${tag.key})">${block.name}</div>`);
     }
-    byId("plan").insertAdjacentHTML("beforeend", `<div class="tag" style="left:706px;top:190px;--mark:var(--border-strong)">Unused<small>fill and decoupling cells, ${format(100 - harden.active_pct, 1)} % of the placed area</small></div>`);
+    byId("plan").insertAdjacentHTML("beforeend", `<div class="tag" style="left:668px;top:104px;--mark:var(--border-strong)">Unused<small>fill and decoupling cells, ${format(100 - harden.active_pct, 1)} % of the placed area</small></div>`);
 
     byId("bar").innerHTML = plan.blocks.map((b) => `<i style="flex:${b.area_um2};background:var(--block-${b.key})"></i>`).join("");
     const total = plan.blocks.reduce((sum, b) => sum + b.area_um2, 0);
