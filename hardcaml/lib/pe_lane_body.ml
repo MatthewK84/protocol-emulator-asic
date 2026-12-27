@@ -38,12 +38,21 @@ let create ~reset_pc scope (i : _ Pe_lane_intf.I.t) : _ Pe_lane_intf.O.t =
       ; init_val = i.crc_init; xorout = i.crc_xor; width = i.crc_width
       ; refin = i.crc_refin; refout = i.crc_refout }
   in
+  let act = Pe_lane_intf.active lrst s_w.halted i.run_en i.halt_req i.start in
+  let ex_sync =
+    act &: (s_w.state ==:. Pe_isa.st_exec) &: (dec.opcode ==:. Pe_isa.op_sync)
+  in
+  let is_man = dec.f_rrr ==:. Pe_isa.sync_man in
   let es =
     Pe_edge_sync.create scope
       { Pe_edge_sync.I.clk = i.clk; rst_n = lrst
       ; sample_en = i.run_en &: ~:(s_w.halted)
       ; pin_sample = Pe_util.pin4 i.pin_in s_w.sync_pin
-      ; clear = edge_clear; osr_cfg = select i.edge_cfg 2 0 }
+      ; clear = edge_clear; osr_cfg = select i.edge_cfg 2 0
+      ; bit_strobe = ex_sync &: (is_man |: (dec.f_rrr ==:. Pe_isa.sync_nrzi))
+      ; bit_man = is_man
+      ; bit_pin = Pe_util.pin4 i.pin_in (select i.instr 1 0)
+      ; bit_clear = ex_sync &: (dec.f_rrr ==:. Pe_isa.sync_rst) }
   in
   Pe_lane_body2.finish ~reset_pc i spec s_w dec rf alu wd crc es crc_init_p crc_step_p
     crc_step_b edge_clear wd_load wd_tick wb_we wb_addr wb_data

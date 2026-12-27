@@ -21,11 +21,11 @@ module pe_lane #(
     input  wire        tx_empty,
     input  wire        tx_full,
     input  wire [7:0]  tx_rdata,
-    output reg         tx_pop,
+    output wire        tx_pop,
     input  wire        rx_empty,
     input  wire        rx_full,
-    output reg         rx_push,
-    output reg  [7:0]  rx_wdata,
+    output wire        rx_push,
+    output wire [7:0]  rx_wdata,
     input  wire [2:0]  tx_level,
     input  wire [2:0]  rx_level,
     input  wire [3:0]  trig_in,
@@ -71,12 +71,7 @@ module pe_lane #(
   reg        sync_wait_edge;
   reg [1:0]  sync_pin;
   reg        last_pin;
-  reg        crc_init_p;
-  reg        crc_step_p;
-  reg        crc_step_b;
   reg        edge_clear;
-  reg        wd_load;
-  reg        wd_tick;
 
   wire [4:0] opcode;
   wire [2:0] f_rrr;
@@ -97,13 +92,49 @@ module pe_lane #(
   wire       wd_exp;
   wire [15:0] wd_remain;
   wire [31:0] crc_raw, crc_out;
-  wire       es_rise, es_fall, es_any, es_nrzi, es_stuff, es_man, es_maj;
+  wire       es_rise, es_fall, es_any, es_nrzi, es_drop, es_stuff, es_man, es_viol, es_maj;
   wire [2:0] es_ones;
   wire       local_rst_n;
 
   assign local_rst_n = rst_n && !eng_reset;
   assign alu_y = yreg;
   assign fifo_stall = (state == ST_FIFO);
+
+  // Side-effect strobes act on the edge that ends the issuing instruction, so
+  // the next instruction always sees the updated FIFO, CRC, and watchdog state.
+  wire active    = local_rst_n && !halted && run_en && !halt_req && !start;
+  wire delay_bad = (opcode == PE_OP_DELAY) && !instr[10] && (instr[9:8] == 2'd3);
+  wire exec_ok   = active && (state == ST_EXEC) && !illegal && !delay_bad;
+  wire ex_fifo   = exec_ok && (opcode == PE_OP_FIFO);
+  wire ex_crc    = exec_ok && (opcode == PE_OP_CRC);
+  wire ex_sync   = exec_ok && (opcode == PE_OP_SYNC);
+  wire fifo_go   = ex_fifo || (active && (state == ST_FIFO));
+  wire fifo_pull = (state == ST_FIFO) ? fifo_is_pull : instr[10];
+  wire fifo_rdy  = fifo_pull ? !tx_empty : !rx_full;
+  wire imm_hit   = (instr[10:9] == PE_WAIT_LVL)  ? (pin_in[instr[8:7]] == instr[6]) :
+                   (instr[10:9] == PE_WAIT_RISE) ? ( pin_in[instr[8:7]] && !pin_prev[instr[8:7]]) :
+                   (instr[10:9] == PE_WAIT_FALL) ? (!pin_in[instr[8:7]] &&  pin_prev[instr[8:7]]) :
+                                                   (pin_in[instr[8:7]] != pin_prev[instr[8:7]]);
+
+  assign tx_pop   = fifo_go && fifo_pull && !tx_empty;
+  assign rx_push  = fifo_go && !fifo_pull && !rx_full;
+  assign rx_wdata = isr;
+
+  wire crc_init_p = ex_crc && (instr[10:9] == PE_CRC_INIT);
+  wire crc_step_p = ex_crc && ((instr[10:9] == PE_CRC_STEP_ACC) ||
+                               (instr[10:9] == PE_CRC_STEP_PIN));
+  wire crc_step_b = (instr[10:9] == PE_CRC_STEP_PIN) ? pin_in[instr[8:7]] : acc[0];
+
+  wire wd_tick = active && ((state == ST_WAIT) || (state == ST_FIFO) ||
+                            (state == ST_TRIG) || (state == ST_SYNC));
+  wire wd_load = (exec_ok && (opcode == PE_OP_WAIT) && !imm_hit) ||
+                 (ex_fifo && !fifo_rdy && !cutthru) ||
+                 (exec_ok && (opcode == PE_OP_TRIG) && instr[10]) ||
+                 (ex_sync && (f_rrr == PE_SYNC_EDGE));
+
+  wire bit_man    = (f_rrr == PE_SYNC_MAN);
+  wire bit_strobe = ex_sync && (bit_man || (f_rrr == PE_SYNC_NRZI));
+  wire bit_clear  = ex_sync && (f_rrr == PE_SYNC_RST);
 
   pe_decode u_dec (
       .instr(instr), .opcode(opcode), .f_rrr(f_rrr), .f_sss(f_sss),
@@ -139,9 +170,11 @@ module pe_lane #(
   pe_edge_sync u_es (
       .clk(clk), .rst_n(local_rst_n), .sample_en(run_en && !halted),
       .pin_sample(pin_in[sync_pin]), .clear(edge_clear),
-      .osr_cfg(edge_cfg[2:0]), .rise(es_rise), .fall(es_fall),
-      .any_edge(es_any), .nrzi_bit(es_nrzi), .stuff_err(es_stuff),
-      .man_bit(es_man), .maj_bit(es_maj), .ones_run(es_ones)
+      .osr_cfg(edge_cfg[2:0]), .bit_strobe(bit_strobe), .bit_man(bit_man),
+      .bit_pin(pin_in[instr[1:0]]), .bit_clear(bit_clear),
+      .rise(es_rise), .fall(es_fall), .any_edge(es_any),
+      .nrzi_bit(es_nrzi), .stuff_drop(es_drop), .stuff_err(es_stuff),
+      .man_bit(es_man), .man_viol(es_viol), .maj_bit(es_maj), .ones_run(es_ones)
   );
 
   wire pin_sel = pin_in[f_pin];
@@ -191,7 +224,7 @@ module pe_lane #(
   // current after this cycle, so the registered SRAM output matches PC.
   always @(*) begin
     npc = pc;
-    if (local_rst_n && !halted && run_en && !halt_req && !start) begin
+    if (active) begin
       case (state)
         ST_DELAY: npc = (delay_cnt <= 16'd1) ? (pc + 8'd1) : pc;
         ST_WAIT:  npc = (wait_hit || wd_exp) ? (pc + 8'd1) : pc;
@@ -204,7 +237,7 @@ module pe_lane #(
         ST_TRIG: npc = (trig_in[trig_id] || wd_exp) ? (pc + 8'd1) : pc;
         ST_SYNC: npc = ((!sync_wait_edge || es_any) || wd_exp) ? (pc + 8'd1) : pc;
         ST_EXEC: begin
-          if (illegal || ((opcode == PE_OP_DELAY) && !instr[10] && (instr[9:8] == 2'd3))) begin
+          if (illegal || delay_bad) begin
             npc = pc;
           end else if (opcode == PE_OP_JMP) begin
             npc = jmp_take ? f_imm8 : (pc + 8'd1);
@@ -215,10 +248,7 @@ module pe_lane #(
           end else if (opcode == PE_OP_DELAY) begin
             npc = (delay_value(instr[10:0], xreg, yreg) <= 16'd1) ? (pc + 8'd1) : pc;
           end else if (opcode == PE_OP_WAIT) begin
-            if (((instr[10:9] == PE_WAIT_LVL)  && (pin_in[instr[8:7]] == instr[6])) ||
-                ((instr[10:9] == PE_WAIT_RISE) &&  pin_in[instr[8:7]] && !pin_prev[instr[8:7]]) ||
-                ((instr[10:9] == PE_WAIT_FALL) && !pin_in[instr[8:7]] &&  pin_prev[instr[8:7]]) ||
-                ((instr[10:9] == PE_WAIT_EDGE) && (pin_in[instr[8:7]] != pin_prev[instr[8:7]])))
+            if (imm_hit)
               npc = pc + 8'd1;
             else
               npc = pc;
@@ -244,13 +274,12 @@ module pe_lane #(
     rf_we    = 1'b0;
     rf_waddr = 3'd0;
     rf_wdata = 8'd0;
-    if (local_rst_n && !halted && run_en && !halt_req && !start) begin
+    if (active) begin
       if ((state == ST_FIFO) && fifo_is_pull && !tx_empty) begin
         rf_we    = 1'b1;
         rf_waddr = PE_REG_OSR;
         rf_wdata = tx_rdata;
-      end else if ((state == ST_EXEC) && !illegal &&
-                   !((opcode == PE_OP_DELAY) && !instr[10] && (instr[9:8] == 2'd3))) begin
+      end else if (exec_ok) begin
         case (opcode)
           PE_OP_OUT: begin
             rf_we    = 1'b1;
@@ -301,8 +330,8 @@ module pe_lane #(
               rf_we    = 1'b1;
               rf_waddr = PE_REG_ACC;
               rf_wdata = (f_rrr == PE_SYNC_NRZI) ? {7'd0, es_nrzi} :
-                         (f_rrr == PE_SYNC_STUF) ? {7'd0, es_stuff} :
-                         (f_rrr == PE_SYNC_MAN)  ? {7'd0, es_man} :
+                         (f_rrr == PE_SYNC_STUF) ? {6'd0, es_drop, es_stuff} :
+                         (f_rrr == PE_SYNC_MAN)  ? {6'd0, es_viol, es_man} :
                                                    {7'd0, es_maj};
             end
           end
@@ -350,27 +379,13 @@ module pe_lane #(
       tmo_flag      <= 1'b0;
       ts_cap        <= 16'd0;
       cutthru       <= 1'b0;
-      tx_pop        <= 1'b0;
-      rx_push       <= 1'b0;
-      rx_wdata      <= 8'd0;
       trig_set      <= 4'd0;
       trig_clr      <= 4'd0;
-      crc_init_p    <= 1'b0;
-      crc_step_p    <= 1'b0;
-      crc_step_b    <= 1'b0;
       edge_clear    <= 1'b1;
-      wd_load       <= 1'b0;
-      wd_tick       <= 1'b0;
     end else begin
-      tx_pop     <= 1'b0;
-      rx_push    <= 1'b0;
       trig_set   <= 4'd0;
       trig_clr   <= 4'd0;
-      crc_init_p <= 1'b0;
-      crc_step_p <= 1'b0;
       edge_clear <= 1'b0;
-      wd_load    <= 1'b0;
-      wd_tick    <= 1'b0;
       pin_prev   <= pin_in;
 
       if (cfg_we) begin
@@ -403,7 +418,6 @@ module pe_lane #(
           end
 
           ST_WAIT: begin
-            wd_tick <= 1'b1;
             if (wait_hit) begin
               tmo_flag <= 1'b0;
               state    <= ST_EXEC;
@@ -416,15 +430,11 @@ module pe_lane #(
           end
 
           ST_FIFO: begin
-            wd_tick <= 1'b1;
             if (fifo_is_pull && !tx_empty) begin
-              tx_pop   <= 1'b1;
               tmo_flag <= 1'b0;
               state    <= ST_EXEC;
               pc       <= pc + 8'd1;
             end else if (!fifo_is_pull && !rx_full) begin
-              rx_push  <= 1'b1;
-              rx_wdata <= isr;
               tmo_flag <= 1'b0;
               state    <= ST_EXEC;
               pc       <= pc + 8'd1;
@@ -436,7 +446,6 @@ module pe_lane #(
           end
 
           ST_TRIG: begin
-            wd_tick <= 1'b1;
             if (trig_in[trig_id]) begin
               tmo_flag <= 1'b0;
               state    <= ST_EXEC;
@@ -449,7 +458,6 @@ module pe_lane #(
           end
 
           ST_SYNC: begin
-            wd_tick <= 1'b1;
             if (!sync_wait_edge || es_any) begin
               tmo_flag <= 1'b0;
               state    <= ST_EXEC;
@@ -462,7 +470,7 @@ module pe_lane #(
           end
 
           default: begin // ST_EXEC
-            if (illegal || ((opcode == PE_OP_DELAY) && !instr[10] && (instr[9:8] == 2'd3))) begin
+            if (illegal || delay_bad) begin
               fault  <= 1'b1;
               halted <= 1'b1;
               state  <= ST_HALT;
@@ -498,14 +506,10 @@ module pe_lane #(
                   wait_mode <= instr[10:9];
                   wait_pin  <= instr[8:7];
                   wait_pol  <= instr[6];
-                  if (((instr[10:9] == PE_WAIT_LVL)  && (pin_in[instr[8:7]] == instr[6])) ||
-                      ((instr[10:9] == PE_WAIT_RISE) &&  pin_in[instr[8:7]] && !pin_prev[instr[8:7]]) ||
-                      ((instr[10:9] == PE_WAIT_FALL) && !pin_in[instr[8:7]] &&  pin_prev[instr[8:7]]) ||
-                      ((instr[10:9] == PE_WAIT_EDGE) && (pin_in[instr[8:7]] != pin_prev[instr[8:7]]))) begin
+                  if (imm_hit) begin
                     tmo_flag <= 1'b0;
                     pc       <= pc + 8'd1;
                   end else begin
-                    wd_load  <= 1'b1;
                     tmo_flag <= 1'b0;
                     state    <= ST_WAIT;
                   end
@@ -546,12 +550,9 @@ module pe_lane #(
                 PE_OP_FIFO: begin
                   fifo_is_pull <= instr[10];
                   if (instr[10] && !tx_empty) begin
-                    tx_pop   <= 1'b1;
                     tmo_flag <= 1'b0;
                     pc       <= pc + 8'd1;
                   end else if (!instr[10] && !rx_full) begin
-                    rx_push  <= 1'b1;
-                    rx_wdata <= isr;
                     tmo_flag <= 1'b0;
                     pc       <= pc + 8'd1;
                   end else if (cutthru) begin
@@ -559,7 +560,6 @@ module pe_lane #(
                     tmo_flag <= 1'b1;
                     pc       <= pc + 8'd1;
                   end else begin
-                    wd_load <= 1'b1;
                     state   <= ST_FIFO;
                   end
                 end
@@ -574,28 +574,11 @@ module pe_lane #(
                     pc <= pc + 8'd1;
                   end else begin
                     trig_id <= instr[9:8];
-                    wd_load <= 1'b1;
                     state   <= ST_TRIG;
                   end
                 end
 
-                PE_OP_CRC: begin
-                  case (instr[10:9])
-                    PE_CRC_INIT: crc_init_p <= 1'b1;
-                    PE_CRC_STEP_ACC: begin
-                      crc_step_p <= 1'b1;
-                      crc_step_b <= acc[0];
-                    end
-                    PE_CRC_STEP_PIN: begin
-                      crc_step_p <= 1'b1;
-                      crc_step_b <= pin_in[instr[8:7]];
-                    end
-                    default: begin
-                      crc_step_p <= 1'b0;
-                    end
-                  endcase
-                  pc <= pc + 8'd1;
-                end
+                PE_OP_CRC: pc <= pc + 8'd1;
 
                 PE_OP_TSCAP: begin
                   ts_cap <= cycle_cnt;
@@ -611,7 +594,6 @@ module pe_lane #(
                     end
                     PE_SYNC_EDGE: begin
                       sync_wait_edge <= 1'b1;
-                      wd_load <= 1'b1;
                       state   <= ST_SYNC;
                     end
                     PE_SYNC_NRZI: begin
@@ -683,5 +665,5 @@ module pe_lane #(
                    PE_ALU_SHL, PE_ALU_SHR, PE_ALU_AND, PE_ALU_OR, PE_ALU_XOR,
                    PE_ALU_ADD, PE_ALU_SUB, PE_ALU_NOT, PE_JMP_TXNE, PE_CRC_READ,
                    PE_SYNC_MAJ, PE_GET_FIFOST, PE_CFG_SHIFTDIR, PE_IMEM_DEPTH,
-                   PE_FIFO_DEPTH, cnt, 1'b0};
+                   PE_FIFO_DEPTH, PE_WAIT_EDGE, PE_CRC_STEP_ACC, cnt, 1'b0};
 endmodule

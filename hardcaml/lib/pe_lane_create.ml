@@ -150,7 +150,8 @@ let wb_of i s dec rf alu crc es act =
   let exec_wb =
     Pe_lane_wb.wb_exec_ts dec.opcode dec.f_rrr dec.f_sss dec.f_bit rf.osr rf.isr pin_sel
       rf.rdata rf.rdata2 alu.Pe_alu.O.result i.instr i.tx_empty i.tx_rdata crc.Pe_crc.O.crc_out
-      es.Pe_edge_sync.O.nrzi_bit es.stuff_err es.man_bit es.maj_bit status s.ts_cap fifo
+      es.Pe_edge_sync.O.nrzi_bit (es.stuff_drop @: es.stuff_err) (es.man_viol @: es.man_bit)
+      es.maj_bit status s.ts_cap fifo
   in
   Pe_lane_wb.wb_value act s.state s.fifo_pull i.tx_empty i.tx_rdata dec.illegal delay_bad
     dec.opcode exec_wb

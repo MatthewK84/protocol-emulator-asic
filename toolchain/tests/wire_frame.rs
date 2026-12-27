@@ -123,8 +123,8 @@ fn drive_loopback(m: &mut Machine) {
 fn wire_frame_sim_loopback_halts_without_hang() {
     let img = assemble(&load_src("wire_frame.s")).expect("assemble");
     let mut m = Machine::new(img.words);
-    m.crc_width[0] = 8;
-    m.crc_width[1] = 8;
+    m.crc_cfg[0].width = 8;
+    m.crc_cfg[1].width = 8;
     m.pin_in[1] = 1;
     m.start(0b11);
 

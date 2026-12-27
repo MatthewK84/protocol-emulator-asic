@@ -85,8 +85,8 @@ let sync_acc mode nrzi stuff man maj =
     [ zero 8
     ; zero 8
     ; uresize nrzi 8
-    ; uresize stuff 8
-    ; uresize man 8
+    ; uresize (select stuff 1 0) 8
+    ; uresize (select man 1 0) 8
     ; uresize maj 8
     ; uresize maj 8
     ; uresize maj 8

@@ -192,7 +192,7 @@ Hardcaml versus `src/` equivalence is reported in the next section.
 
 1. Hand-written Power-of-Ten RTL in `src/`
 2. Hardcaml-emitted Verilog from `hardcaml/`
-3. Rust reference simulator `toolchain/src/sim.rs` via `pe-toolchain sim-trace`
+3. Rust reference simulator `toolchain/src/sim.rs` via `pe-toolchain cosim`
 
 The Icarus testbench `test/diff_cosim/tb_diff.v` instantiates both chips, drives
 identical `clk`, `rst_n`, `ui_in`, `uio_in`, and host-loader SPI writes, and
@@ -226,13 +226,17 @@ Captured fault-injection trace:
 MISMATCH cycle=41 signal=uo_out expected=0xe actual=0xf instr=0x0000 program=crc_frame seed=1
 ```
 
-A local run of all 17 programs compared 2641428 cycles with 100% pin and
-architectural agreement between `src/` and Hardcaml. The Rust simulator is checked on the programs whose pin and trigger
-environment it models directly: `uart_tx`, `crc_frame`, `cross_trigger`,
-`cutthru_tx`, and `wire_frame_tx`. FIFO, CRC, and cross-lane trigger samples
-are allowed one registered-pulse cycle of lag versus the combinational Rust
-model. Programs that need UART RX bit timing, SPI MISO, I2C ACK, pad
-loopback, or `EXT_TRIG` are still fully checked between `src/` and Hardcaml.
+A local run of all 17 programs compared 467012 cycles with 100% pin and
+architectural agreement between `src/`, Hardcaml, and the Rust model.
+
+The Rust model is checked on every program and every clock. The testbench writes
+the core inputs and the full state (`test/diff_cosim/core_trace.vh`), and
+`pe-toolchain cosim` replays those inputs and requires an exact match of pins,
+trigger lines, cycle counter, PCs, registers, flags, FIFO levels, CRC, watchdog,
+and timestamps. There is no alignment search and no cycle of slack.
+
+Only non-zero words go through the host loader; the testbench zero-fills the rest
+of the memory directly.
 
 ## Hardcaml formal equivalence
 

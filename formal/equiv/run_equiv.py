@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -356,6 +357,7 @@ def main() -> int:
     parser.add_argument("--mutation-only", action="store_true")
     parser.add_argument("--skip-mutation", action="store_true")
     parser.add_argument("--module", action="append", default=[])
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1)
     args = parser.parse_args()
 
     if shutil.which("yosys") is None:
@@ -376,9 +378,10 @@ def main() -> int:
 
     rows: list[dict[str, str]] = []
     if not args.mutation_only:
-        for spec in specs:
-            print(f"== proving {spec.name} ==", flush=True)
-            rows.append(prove_module(spec, hc_dir))
+        names = ", ".join(spec.name for spec in specs)
+        print(f"== proving {names} with {args.jobs} job(s) ==", flush=True)
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            rows = list(pool.map(lambda spec: prove_module(spec, hc_dir), specs))
         print()
         print_table(rows)
 

@@ -52,3 +52,23 @@ pub fn dump_stdout(words: &[u16; IMEM_WORDS], used: usize) -> io::Result<()> {
     }
     Ok(())
 }
+
+/// Read a file of one or more consecutive 256-word images.
+pub fn read_images(path: &Path) -> Result<Vec<[u16; IMEM_WORDS]>, String> {
+    let text = fs::read_to_string(path).map_err(|e| format!("read {}: {e}", path.display()))?;
+    let words: Result<Vec<u16>, String> = text
+        .split_whitespace()
+        .map(|t| u16::from_str_radix(t, 16).map_err(|_| format!("bad hex word '{t}'")))
+        .collect();
+    let words = words?;
+    if words.is_empty() || words.len() % IMEM_WORDS != 0 {
+        return Err(format!(
+            "{} words is not whole 256-word images",
+            words.len()
+        ));
+    }
+    Ok(words
+        .chunks(IMEM_WORDS)
+        .map(|c| std::array::from_fn(|i| c[i]))
+        .collect())
+}

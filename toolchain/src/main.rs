@@ -2,12 +2,15 @@
 
 use pe_toolchain::asm::assemble;
 use pe_toolchain::check::check_image;
+use pe_toolchain::cosim::replay;
+use pe_toolchain::coverage::Coverage;
 use pe_toolchain::disasm::disasm;
-use pe_toolchain::hex::{dump_stdout, read_hex, write_hex};
+use pe_toolchain::hex::{dump_stdout, read_hex, read_images, write_hex};
 use pe_toolchain::isa::IMEM_WORDS;
 use pe_toolchain::sim::Machine;
 use std::env;
 use std::fs;
+use std::io::BufReader;
 use std::path::Path;
 use std::process;
 
@@ -17,7 +20,7 @@ fn main() {
     let cmd = match args.next() {
         Some(c) => c,
         None => {
-            eprintln!("usage: pe-toolchain <assemble|disasm|check|sim> ...");
+            eprintln!("usage: pe-toolchain <assemble|disasm|check|sim|cosim> ...");
             process::exit(2);
         }
     };
@@ -26,14 +29,7 @@ fn main() {
         "disasm" => cmd_disasm(args.next()),
         "check" => cmd_check(args.next()),
         "sim" => cmd_sim(args.next(), args.next()),
-        "sim-trace" => cmd_sim_trace(
-            args.next(),
-            args.next(),
-            args.next(),
-            args.next(),
-            args.next(),
-            args.next(),
-        ),
+        "cosim" => cmd_cosim(args.next(), args.next(), args.next()),
         _ => {
             eprintln!("unknown command '{cmd}'");
             2
@@ -183,88 +179,43 @@ fn cmd_sim(path: Option<String>, cycles: Option<String>) -> i32 {
     }
 }
 
-fn parse_u8_arg(v: Option<String>, default: u8) -> u8 {
-    v.and_then(|s| s.parse().ok()).unwrap_or(default)
-}
-
-fn trace_setup(words: [u16; IMEM_WORDS], mask: u8, tx0: i32, crc8: u8) -> Result<Machine, i32> {
-    let mut m = Machine::new(words);
-    if crc8 != 0 {
-        m.set_crc_width(8);
-    }
-    if tx0 >= 0 && m.push_tx(0, tx0 as u8).is_err() {
-        eprintln!("tx push failed");
-        return Err(1);
-    }
-    m.start(mask);
-    Ok(m)
-}
-
-fn trace_step(m: &mut Machine, uio: u8) {
-    m.set_uio(uio);
-    m.step();
-    println!(
-        "{:02x} {:02x} {:016x} {:016x} {} {} {} {} {:08x} {:08x}",
-        m.lane[0].pc,
-        m.lane[1].pc,
-        m.pack_regs(0),
-        m.pack_regs(1),
-        m.tx_len[0],
-        m.tx_len[1],
-        m.rx_len[0],
-        m.rx_len[1],
-        m.lane[0].crc,
-        m.lane[1].crc
-    );
-}
-
-fn cmd_sim_trace(
-    path: Option<String>,
-    pins: Option<String>,
-    cycles: Option<String>,
-    mask: Option<String>,
-    tx0: Option<String>,
-    crc8: Option<String>,
-) -> i32 {
-    let path = match path {
-        Some(p) => p,
-        None => {
-            eprintln!("sim-trace <file.hex> <pins.txt> <cycles> <mask> <tx0> <crc8>");
+fn cmd_cosim(images: Option<String>, trace: Option<String>, flag: Option<String>) -> i32 {
+    let (images, trace) = match (images, trace) {
+        (Some(i), Some(t)) => (i, t),
+        _ => {
+            eprintln!("cosim <images.hex> <rtl.trace> [--coverage]");
             return 2;
         }
     };
-    let pins = pins.unwrap_or_default();
-    let n: u32 = cycles.and_then(|s| s.parse().ok()).unwrap_or(0);
-    let words = match read_hex(Path::new(&path)) {
-        Ok(w) => w,
+    let want_coverage = flag.as_deref() == Some("--coverage");
+    match run_cosim(&images, &trace, want_coverage) {
+        Ok(rc) => rc,
         Err(e) => {
-            eprintln!("{e}");
-            return 1;
+            eprintln!("cosim: {e}");
+            1
         }
-    };
-    let pin_txt = match fs::read_to_string(&pins) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("read {pins}: {e}");
-            return 1;
-        }
-    };
-    let tx0: i32 = tx0.and_then(|s| s.parse().ok()).unwrap_or(-1);
-    let mut m = match trace_setup(words, parse_u8_arg(mask, 1), tx0, parse_u8_arg(crc8, 0)) {
-        Ok(v) => v,
-        Err(rc) => return rc,
-    };
-    let mut i = 0u32;
-    let mut lines = pin_txt.lines();
-    while i < n {
-        let uio = match lines.next() {
-            Some(t) => u8::from_str_radix(t.trim(), 16).unwrap_or(0),
-            None => 0,
-        };
-        trace_step(&mut m, uio);
-        i += 1;
     }
-    0
+}
+
+fn run_cosim(images: &str, trace: &str, want_coverage: bool) -> Result<i32, String> {
+    let images = read_images(Path::new(images))?;
+    let file = fs::File::open(trace).map_err(|e| format!("open {trace}: {e}"))?;
+    let mut cov = Coverage::new();
+    let res = replay(BufReader::new(file), &images, &mut cov)?;
+    if let Some(m) = res.mismatch {
+        println!(
+            "MISMATCH cycle={} case={} signal={} rtl=0x{:x} model=0x{:x} instr0=0x{:04x} instr1=0x{:04x}",
+            m.line, m.case, m.signal, m.rtl, m.model, m.instr[0], m.instr[1]
+        );
+        return Ok(1);
+    }
+    println!("MODEL_MATCH cycles={}", res.cycles);
+    if want_coverage {
+        let missing = cov.report();
+        println!("COVERAGE_MISSING {missing}");
+        return Ok(if missing == 0 { 0 } else { 3 });
+    }
+    Ok(0)
 }
 
 fn print_report(report: &pe_toolchain::check::Report) {

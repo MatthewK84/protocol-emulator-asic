@@ -16,22 +16,20 @@ let finish ~reset_pc i spec s_w dec rf alu wd crc es crc_init_p crc_step_p crc_s
   wb_addr <== wb.waddr;
   wb_data <== wb.wdata;
   let p = Pe_lane_create.pulses i s_w dec rf act in
-  crc_init_p <== reg spec ~enable:vdd p.crc_init;
-  crc_step_p <== reg spec ~enable:vdd p.crc_step;
-  crc_step_b <== reg spec ~enable:vdd (mux2 p.crc_step p.crc_bit crc_step_b);
+  (* Strobes act on the edge that ends the issuing instruction. *)
+  crc_init_p <== p.crc_init;
+  crc_step_p <== p.crc_step;
+  crc_step_b <== p.crc_bit;
   edge_clear <== reg (Pe_util.spec_clear_to i.clk (~:lrst) vdd) ~enable:vdd p.edge_clear;
-  wd_load <== reg spec ~enable:vdd p.wd_load;
-  wd_tick <== reg spec ~enable:vdd p.wd_tick;
-  (* src/pe_lane.v holds rx_wdata unless a push writes ISR. *)
-  let rx_wdata_q = wire 8 -- "rx_wdata" in
-  rx_wdata_q <== reg spec ~enable:vdd (mux2 p.rx_push p.rx_wdata rx_wdata_q);
+  wd_load <== p.wd_load;
+  wd_tick <== p.wd_tick;
   { Pe_lane_intf.O.pc = s_w.pc
   ; npc = Pe_lane_create.npc_of i s_w dec rf wd es act
   ; pin_out = s_w.pin_out
   ; pin_oe = s_w.pin_oe
-  ; tx_pop = reg spec ~enable:vdd p.tx_pop
-  ; rx_push = reg spec ~enable:vdd p.rx_push
-  ; rx_wdata = rx_wdata_q
+  ; tx_pop = p.tx_pop
+  ; rx_push = p.rx_push
+  ; rx_wdata = rf.isr
   ; trig_set = reg spec ~enable:vdd p.trig_set
   ; trig_clr = reg spec ~enable:vdd p.trig_clr
   ; halted = s_w.halted

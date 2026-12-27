@@ -31,7 +31,7 @@ module tb_diff;
   integer crc8;
   integer stim;
   integer spi_mode;
-  integer dump_fd;
+  integer trace_fd;
   integer hex_fd;
   integer i;
   integer k;
@@ -59,7 +59,7 @@ module tb_diff;
   integer bit;
   reg [15:0] words [0:255];
   reg [1023:0] hex_path;
-  reg [1023:0] dump_path;
+  reg [1023:0] trace_path;
   reg [1023:0] prog_name;
   wire [7:0] inj_uo;
 
@@ -77,6 +77,8 @@ module tb_diff;
       .tset0(h_tset0), .tclr0(h_tclr0), .tset1(h_tset1), .tclr1(h_tclr1),
       .ins0(h_ins0), .ins1(h_ins1)
   );
+
+  `include "core_trace.vh"
 
   assign inj_uo = (inject != 0 && cycle == inject_cycle) ? (h_uo ^ 8'h01) : h_uo;
   assign h_uo_cmp = inj_uo;
@@ -135,28 +137,6 @@ module tb_diff;
       check_eq("tclr0", gold.u_core.u_lane0.trig_clr, h_tclr0);
       check_eq("tset1", gold.u_core.u_lane1.trig_set, h_tset1);
       check_eq("tclr1", gold.u_core.u_lane1.trig_clr, h_tclr1);
-      if (dump_fd != 0) begin
-        $fwrite(dump_fd,
-                "%0d %02h %02h %02h %02h %02h %02h %02h %04h %04h %016h %016h %0d %0d %0d %0d %08h %08h %05h %05h %0h %0h %0h %0h %0h %02h %02h\n",
-                cycle, g_uo, g_uio, g_oe, ui_in, uio_in, gold.u_core.u_lane0.pc,
-                gold.u_core.u_lane1.pc, gold.u_core.ins0, gold.u_core.ins1,
-                {gold.u_core.u_lane0.u_rf.r7, gold.u_core.u_lane0.u_rf.r6,
-                 gold.u_core.u_lane0.u_rf.r5, gold.u_core.u_lane0.u_rf.r4,
-                 gold.u_core.u_lane0.u_rf.r3, gold.u_core.u_lane0.u_rf.r2,
-                 gold.u_core.u_lane0.u_rf.r1, gold.u_core.u_lane0.u_rf.r0},
-                {gold.u_core.u_lane1.u_rf.r7, gold.u_core.u_lane1.u_rf.r6,
-                 gold.u_core.u_lane1.u_rf.r5, gold.u_core.u_lane1.u_rf.r4,
-                 gold.u_core.u_lane1.u_rf.r3, gold.u_core.u_lane1.u_rf.r2,
-                 gold.u_core.u_lane1.u_rf.r1, gold.u_core.u_lane1.u_rf.r0},
-                gold.u_core.u_tx0.level, gold.u_core.u_tx1.level,
-                gold.u_core.u_rx0.level, gold.u_core.u_rx1.level,
-                gold.u_core.u_lane0.u_crc.crc, gold.u_core.u_lane1.u_crc.crc,
-                gold.u_core.u_lane0.u_wd.count, gold.u_core.u_lane1.u_wd.count,
-                gold.u_core.u_trig.trig, gold.u_core.u_lane0.trig_set,
-                gold.u_core.u_lane0.trig_clr, gold.u_core.u_lane1.trig_set,
-                gold.u_core.u_lane1.trig_clr, gold.u_core.u_lane0.halted,
-                gold.u_core.u_lane1.halted);
-      end
     end
   endtask
 
@@ -348,7 +328,7 @@ module tb_diff;
     crc8 = 0;
     stim = 0;
     spi_mode = 0;
-    dump_fd = 0;
+    trace_fd = 0;
     seen = 0;
     last_sck = 0;
     uart_phase = 0;
@@ -359,10 +339,10 @@ module tb_diff;
     rst_n = 1'b0;
     prog_name = "unknown";
     hex_path = "program.hex";
-    dump_path = "";
+    trace_path = "";
     if (!$value$plusargs("PROG=%s", prog_name)) prog_name = "unknown";
     if (!$value$plusargs("HEX=%s", hex_path)) hex_path = "program.hex";
-    if (!$value$plusargs("DUMP=%s", dump_path)) dump_path = "";
+    if (!$value$plusargs("TRACE=%s", trace_path)) trace_path = "";
     if (!$value$plusargs("RUN=%d", run_cycles)) run_cycles = 800;
     if (!$value$plusargs("SEED=%d", seed)) seed = 1;
     if (!$value$plusargs("INJECT=%d", inject)) inject = 0;
@@ -372,8 +352,9 @@ module tb_diff;
     if (!$value$plusargs("CRC8=%d", crc8)) crc8 = 0;
     if (!$value$plusargs("STIM=%d", stim)) stim = 0;
     if (!$value$plusargs("SPIMODE=%d", spi_mode)) spi_mode = 0;
-    if (dump_path != "") dump_fd = $fopen(dump_path, "w");
+    if (trace_path != "") trace_fd = $fopen(trace_path, "w");
     load_hex;
+    for (load_i = 0; load_i < 256; load_i = load_i + 1) fill_word(load_i[7:0], 16'h0000);
     settle(8);
     rst_n = 1'b1;
     settle(8);
@@ -382,7 +363,10 @@ module tb_diff;
     if (stim == 5) uio_in = 8'h01;
     set_ui_bit(3, 0);
     settle(8);
-    for (load_i = 0; load_i < 256; load_i = load_i + 1) host_wr_imem(load_i[7:0], words[load_i]);
+    // Back-door zero fill, then load every non-zero word through the host port.
+    for (load_i = 0; load_i < 256; load_i = load_i + 1) begin
+      if (words[load_i] != 16'h0000) host_wr_imem(load_i[7:0], words[load_i]);
+    end
     host_cmd1(8'h0A);
     if (crc8 != 0) begin
       host_wr_crc8(8'h00);
@@ -423,7 +407,7 @@ module tb_diff;
       end
       if (stim == 5 && run_i == 40) set_ui_bit(5, 0);
     end
-    if (dump_fd != 0) $fclose(dump_fd);
+    if (trace_fd != 0) $fclose(trace_fd);
     $display("PASS program=%0s cycles=%0d seed=%0d", prog_name, cycle, seed);
     $finish;
   end

@@ -75,9 +75,9 @@ the other line codes:
 | --- | --- | --- |
 | Any-edge delimiter | `SYNC EDGE Pn` | Preamble/SFD lock used here |
 | Clear history | `SYNC RST` | Arm a new hunt |
-| NRZI | `SYNC NRZI Pn` | USB-style transition decode into ACC |
-| Bit stuff | `SYNC STUFF Pn` | USB six-ones stuff error into ACC |
-| Manchester | `SYNC MAN Pn` | IEEE 802.3 mid-bit sample into ACC |
+| NRZI | `SYNC NRZI Pn` | Execute once per bit: decoded bit into ACC |
+| Bit stuff | `SYNC STUFF Pn` | Follows `NRZI`: ACC = {drop stuffed bit, stuff error} |
+| Manchester | `SYNC MAN Pn` | Execute twice per bit: ACC = {code violation, 802.3 data bit} |
 | Majority | `SYNC MAJ Pn` plus host `WR_EDGE` | Oversample vote; `edge_cfg[2:0]` selects 1/2/4/8 |
 | Cut-through FIFO | `CFG 2, 1` | RX `PUSH` of timestamps never stalls on FIFO back-pressure |
 

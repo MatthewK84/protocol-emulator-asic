@@ -12,16 +12,16 @@ measurements, not estimates.
 
 | Stage | Module | Cycles | RTL anchor |
 | --- | --- | --- | --- |
-| Board pin capture | `pe_sync2` | 2 | `src/pe_sync2.v` lines 16-26: `stage0` then `stage1`, `sync_out = stage1` |
-| Top-level `ui_in` / `uio_in` | `tt_um_matthewk84_dual_pin_cpu` | included above | `src/project.v` lines 25-43 |
-| Instruction fetch align | `pe_imem` | 0 extra once running | `src/pe_imem.v` lines 32-45: next PC captured on the falling edge |
-| RUN to first execute | `pe_core` | 1 after `HOST_RUN` is already synchronized | `src/pe_core.v` lines 136-141: `fetch_valid` |
+| Board pin capture | `pe_sync2` | 2 | `src/pe_sync2.v`: `stage0` then `stage1`, `sync_out = stage1` |
+| Top-level `ui_in` / `uio_in` | `tt_um_matthewk84_dual_pin_cpu` | included above | `src/project.v` |
+| Instruction fetch align | `pe_imem` | 0 extra once running | `src/pe_imem.v`: next PC drives the SRAM address pins, which capture on the rising edge |
+| RUN to first execute | `pe_core` | 1 after `HOST_RUN` is already synchronized | `src/pe_core.v` `fetch_valid` |
 | Decode | `pe_decode` | 0 (combinational) | `src/pe_decode.v` |
-| Single-cycle execute | `pe_lane` | 1 | `src/pe_lane.v` lines 331+, `ST_EXEC` |
-| Pin drive | `pe_lane` / `pe_core` | 0 after the execute edge | `src/pe_lane.v` `pin_out`; `src/pe_core.v` lines 254-255 `uio_out` / `uio_oe` combinational from registered pins |
-| Cross-lane SET | `pe_lane` then `pe_trig` | 1 to raise the held line | `src/pe_lane.v` TRIG SET; `src/pe_trig.v` lines 21-29 |
-| Cross-lane WAIT | `pe_lane` | 2 minimum if the line is already high | `src/pe_lane.v` lines 438-447 and TRIG WAIT at line 578 |
-| EXT_TRIG | `pe_sync2` + `pe_trig` | 2 sync + 1 trig register | `src/project.v` `s_ui5`; `src/pe_trig.v` line 25 |
+| Single-cycle execute | `pe_lane` | 1 | `src/pe_lane.v` `ST_EXEC` |
+| Pin drive | `pe_lane` / `pe_core` | 0 after the execute edge | `src/pe_lane.v` `pin_out`; `src/pe_core.v` `uio_out` / `uio_oe` combinational from registered pins |
+| Cross-lane SET | `pe_lane` then `pe_trig` | 1 to raise the held line | `src/pe_lane.v` TRIG SET; `src/pe_trig.v` `lines` |
+| Cross-lane WAIT | `pe_lane` | 2 minimum if the line is already high | `src/pe_lane.v` `ST_TRIG` |
+| EXT_TRIG | `pe_sync2` + `pe_trig` | 2 sync + 1 trig register | `src/project.v` `s_ui5`; `src/pe_trig.v` `lines` |
 
 `SET` / `OUT` / `OE` update `pin_out` / `pin_oe` on the execute edge. `uio_out`
 does not add another register stage.
@@ -38,26 +38,27 @@ software avoids them or uses cut-through mode.
 
 | Hazard | Where | Why latency varies |
 | --- | --- | --- |
-| `WAIT` | `src/pe_lane.v` lines 405-416 and 497-510 | Retires on the pin event or on watchdog expiry |
+| `WAIT` | `src/pe_lane.v` `ST_WAIT`, `wait_hit` | Retires on the pin event or on watchdog expiry |
 | `DELAY` with X / `{Y,X}` | `src/pe_lane.v` `delay_value` | Count comes from a register |
-| FIFO back-pressure | `src/pe_lane.v` lines 418-436 and 546-565; `src/pe_fifo.v` lines 29-33 | Default `PULL`/`PUSH` enters `ST_FIFO` while TX is empty or RX is full |
-| `TRIG WAIT` | `src/pe_lane.v` lines 438-447 | Duration depends on when the other lane or `EXT_TRIG` raises the line |
+| FIFO back-pressure | `src/pe_lane.v` `ST_FIFO`, `fifo_rdy` | Default `PULL`/`PUSH` enters `ST_FIFO` while TX is empty or RX is full |
+| `TRIG WAIT` | `src/pe_lane.v` `ST_TRIG` | Duration depends on when the other lane or `EXT_TRIG` raises the line |
 | `SYNC EDGE` | `src/pe_lane.v` `ST_SYNC` | Waits for `pe_edge_sync` |
 | `JMP PIN` / `JMP NPIN` | `src/pe_lane.v` `jmp_take` | Still one cycle, but the next PC depends on a pin |
 | Host SPI | `host_loader` | Bit time depends on `HOST_SCK`, and is off the pin datapath |
 
-`pe_watchdog` now arms only after `load` (`src/pe_watchdog.v` line 23). Reset
-count 0 is not treated as expired, so the first `WAIT` / `FIFO` / `TRIG` /
-`SYNC` stall cycle cannot retire immediately.
+The watchdog loads on the clock that enters a stall. A stall that is never
+satisfied retires after `N` full waiting cycles for a programmed limit of `N`,
+every time. `test_watchdog_twice` measures 103 cycles between pin edges for
+`N = 100`: one cycle to enter the stall, 100 waiting, one to retire, one `SET`.
 
 ## Cut-through mode
 
-`CFG` index 2 (`PE_CFG_CUTTHRU` in `src/pe_isa.vh` line 90) sets `cutthru`.
+`CFG` index 2 (`PE_CFG_CUTTHRU` in `src/pe_isa.vh`) sets `cutthru`.
 
 In that mode a `PUSH`/`PULL` that cannot complete retires in one cycle with
-`tmo_flag` set and never enters `ST_FIFO` (`src/pe_lane.v` lines 557-560).
-Formal assertions require `cutthru -> !fifo_stall` (`src/pe_lane.v` lines
-668-670 and `src/pe_core.v` lines 264-268).
+`tmo_flag` set and never enters `ST_FIFO`.
+Formal assertions require `cutthru -> !fifo_stall` in `src/pe_lane.v` and
+`src/pe_core.v`.
 
 Zero-jitter framing programs in `programs/cutthru_*.s` use `DELAY`, not
 `WAIT`, keep the TX FIFO unused, and mark frames with trigger 0 / trigger 1.

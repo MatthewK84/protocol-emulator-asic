@@ -2,6 +2,8 @@
 
 pub mod asm;
 pub mod check;
+pub mod cosim;
+pub mod coverage;
 pub mod disasm;
 pub mod hex;
 pub mod isa;

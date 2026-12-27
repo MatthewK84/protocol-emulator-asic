@@ -57,8 +57,10 @@ module pe_core (
 
   reg         run_s;
   reg         step_d;
-  wire        step_pulse = ui_sync[4] && !step_d;
-  wire        run_en = ui_sync[3] || step_pulse;
+  reg         step_d2;
+  // HOST_STEP opens a two-cycle window: one cycle to fetch, one to execute.
+  wire        step_win = (ui_sync[4] && !step_d) || (step_d && !step_d2);
+  wire        run_en = ui_sync[3] || step_win;
 
   reg [15:0] cycle_cnt;
   reg [31:0] crc_poly0, crc_init0, crc_xor0;
@@ -76,11 +78,13 @@ module pe_core (
     if (!core_rst_n) begin
       run_s     <= 1'b0;
       step_d    <= 1'b0;
+      step_d2   <= 1'b0;
       cycle_cnt <= 16'd0;
       trig_d    <= 2'd0;
     end else begin
       run_s     <= ui_sync[3];
       step_d    <= ui_sync[4];
+      step_d2   <= step_d;
       cycle_cnt <= cycle_cnt + 16'd1;
       trig_d    <= trig[1:0];
     end

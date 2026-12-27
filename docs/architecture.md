@@ -50,7 +50,7 @@ Lane 0 resets to PC 0. Lane 1 resets to PC 128.
 | ui[1] | HOST_CS_N | Host chip select, active low |
 | ui[2] | HOST_MOSI | Host data in |
 | ui[3] | HOST_RUN | High while engines may execute |
-| ui[4] | HOST_STEP | Rising edge single-steps when RUN is low |
+| ui[4] | HOST_STEP | Each rising edge runs one clock when RUN is low |
 | ui[5] | EXT_TRIG | Sets trigger line 0 |
 | ui[6] | SPARE_IN0 | Reserved input |
 | ui[7] | SPARE_IN1 | Reserved input |
@@ -103,6 +103,18 @@ programmed timeout of 0 means 65536 cycles. DJNZ is bounded by the 8-bit
 register it decrements.
 
 Illegal opcodes halt the lane and raise a fault.
+
+`SYNC` has three kinds of helper:
+
+- `RST`, `EDGE`, and `MAJ` use history that advances every clock.
+- `NRZI Pn` and `MAN Pn` sample the pin and advance the line-code history once
+  per executed instruction. Execute `NRZI` once per bit and `MAN` twice per bit,
+  once in each half.
+- `STUFF` does not sample. It reports on the bit the last `NRZI` decoded:
+  ACC bit 0 is a stuff error (seventh one), bit 1 means drop this stuffed bit.
+
+`NRZI` returns the decoded bit in ACC bit 0. The second `MAN` of a bit returns
+the IEEE 802.3 data bit in ACC bit 0 and a code violation in bit 1.
 
 ## Host reload protocol
 
