@@ -18,7 +18,7 @@
       <header class="topbar">
         <h1 id="view-title">Overview</h1>
         <div class="top-actions">
-          <a class="btn" href="./viewer/">3D GDS viewer</a>
+          <a class="btn" href="./viewer/">3D viewer</a>
           <button class="btn" id="theme-toggle" type="button">Light theme</button>
         </div>
       </header>
@@ -33,7 +33,7 @@
           <p class="lede">Reprogrammable dual-lane pin CPU for cycle-exact protocol emulation. The protocol lives in a 256x16 instruction stream. Silicon supplies pin, timing, FIFO, CRC, trigger, and edge-sync primitives.</p>
           <div class="metrics" id="overview-metrics"></div>
           <div class="links">
-            <a class="btn" href="./viewer/">3D GDS viewer</a>
+            <a class="btn" href="./viewer/">3D viewer</a>
             <a class="btn" href="https://github.com/MatthewK84/protocol-emulator-asic">GitHub repository</a>
             <a class="btn" href="https://github.com/MatthewK84/protocol-emulator-asic/tree/main/docs">docs/</a>
             <a class="btn" href="https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/">Competition page</a>
@@ -45,7 +45,7 @@
           </div>
           <figure class="figure">
             <img src="assets/images/die-floorplan-annotated.png" alt="Annotated floorplan of the Dual-Engine Pin CPU v2 die" data-zoom>
-            <figcaption>Annotated floorplan from the hardened GDS render. SRAM macros sit at the bottom left. Active logic sits above them. The right half is mostly fill.</figcaption>
+            <figcaption>Every placed cell of the finished layout, coloured by the registers it feeds. The grey area is fill and decoupling cells.</figcaption>
           </figure>
         </section>
 
@@ -64,7 +64,7 @@
           <h3>Post-fill cell area</h3>
           <figure class="figure">
             <img src="assets/images/silicon-metrics-area-timing.png" alt="Cell area breakdown and LibreLane tool frequency estimates" data-zoom>
-            <figcaption>Left: post-fill area starting at zero. Right: LibreLane Possible Clock Frequencies, labeled as a tool estimate. Claimed clock is 16.66 ns / 60 MHz.</figcaption>
+            <figcaption>Left: how much of the placed area is in use, and by what. Right: slack at the claimed 60 MHz, and the clock speeds LibreLane estimates.</figcaption>
           </figure>
           <div class="table-wrap"><table id="cell-table"></table></div>
           <h3>PVT corners</h3>
@@ -85,7 +85,7 @@
           <h2>Architecture</h2>
           <figure class="figure">
             <img src="assets/images/architecture-block-diagram.png" alt="Architecture block diagram" data-zoom>
-            <figcaption>ui_in / uio through pe_sync2, host_loader, shared pe_imem, two pe_lane instances, pe_trig, and pe_latmon.</figcaption>
+            <figcaption>The host loader fills both lanes. Each lane has its own program SRAM, FIFOs, CRC engine and four pins. The trigger bus joins them.</figcaption>
           </figure>
           <div class="panel">
             <h3>Pipeline and isolation</h3>
@@ -100,7 +100,7 @@
           <h2>16-bit ISA Reference</h2>
           <figure class="figure">
             <img src="assets/images/isa-encoding-map.png" alt="16-bit instruction encoding map" data-zoom>
-            <figcaption>Opcode [15:11], payload [10:0], parsed from src/pe_isa.vh and src/pe_decode.v.</figcaption>
+            <figcaption>Opcode in bits 15 to 11, then the fields each instruction uses.</figcaption>
           </figure>
           <div class="toolbar">
             <input id="isa-search" type="search" placeholder="Search mnemonic, opcode, field" aria-label="Search ISA">
@@ -119,7 +119,7 @@
           <h2>Pinout and Host Loader</h2>
           <figure class="figure">
             <img src="assets/images/pinout-host-reload.png" alt="Pinout and RP2350 reload sequence" data-zoom>
-            <figcaption>24-pin Tiny Tapeout digital interface and the four-step power-down reload flow.</figcaption>
+            <figcaption>The 24 digital pins and the six steps to load a program after power-up.</figcaption>
           </figure>
           <div class="toolbar" id="pin-filters"></div>
           <div class="table-wrap"><table id="pin-table"></table></div>
@@ -253,18 +253,26 @@ cargo test</pre>
           <div class="table-wrap"><table id="done-table"></table></div>
         </section>
 
-        <section class="section" id="downloads" data-title="3D GDS Viewer and Downloads" hidden>
-          <h2>3D GDS Viewer and Downloads</h2>
-          <p>The live viewer opens the Tiny Tapeout 3D GDS tool with PDK ihp-sg13cmos5l and the hardened OASIS model.</p>
+        <section class="section" id="downloads" data-title="3D Viewer and Downloads" hidden>
+          <h2>3D Viewer and Downloads</h2>
+          <p>The 3D viewer runs in this browser. It shows the design blocks, the metal layers, and real polygons up close. It also links to the Tiny Tapeout viewer, which loads every polygon.</p>
           <div class="links">
-            <a class="btn" href="./viewer/">Open ./viewer/</a>
+            <a class="btn" href="./viewer/">Open the 3D viewer</a>
             <a class="btn" href="./tinytapeout.oas">Download tinytapeout.oas</a>
             <a class="btn" href="./tinytapeout.gds">Download tinytapeout.gds</a>
             <a class="btn" href="./gds_render.png">Download gds_render.png</a>
           </div>
           <figure class="figure">
+            <img src="assets/images/viewer-layers.png" alt="The six drawn layers of the chip, pulled apart in 3D" data-zoom>
+            <figcaption>The layers view. The placed cells sit at the bottom, with transistor and metal layers lifted above them.</figcaption>
+          </figure>
+          <figure class="figure">
+            <img src="assets/images/viewer-closeup.png" alt="Real wires and transistors in a small window, in 3D" data-zoom>
+            <figcaption>The close-up view: the real shapes in a 36 x 24 um window.</figcaption>
+          </figure>
+          <figure class="figure">
             <img src="assets/images/die-render-clean.png" alt="Clean die render" data-zoom>
-            <figcaption>Clean RGB export of the public gds_render.png from the hardened design.</figcaption>
+            <figcaption>The finished layout: transistor layers, then metal 1 to metal 4.</figcaption>
           </figure>
         </section>
       </main>

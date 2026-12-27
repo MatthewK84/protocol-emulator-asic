@@ -1,103 +1,140 @@
+[![Dual-Engine Pin CPU: the finished layout with its metal layers pulled apart](docs/images/hero-banner.png)](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=layers)
+
+[![gds](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/gds.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/gds.yaml)
+[![test](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/test.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/test.yaml)
+[![hardcaml](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/hardcaml.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/hardcaml.yaml)
+[![fuzz](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/fuzz.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/fuzz.yaml)
+
+**[Open the 3D viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/)** · [Datasheet site](https://matthewk84.github.io/protocol-emulator-asic/) · [Architecture and ISA](docs/architecture.md) · [Verification](docs/verification.md) · [Example programs](programs/README.md)
+
 # Dual-Engine Pin CPU
 
-Reprogrammable protocol emulator for the
-[Jane Street Protocol Emulator ASIC Competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/)
-on Tiny Tapeout IHP 130 nm CMOS5L, shuttle `ttihp27a`, 8x4 tiles.
+This chip emulates serial protocols in software. It has two small processors, called
+lanes. Each one drives four pins, runs one 16-bit instruction per clock, and keeps its
+timing exact to the clock. To support another protocol, you load another program.
 
-Deadline: **18 January 2027, 11:59 pm AoE**.
+It is an entry for the
+[Jane Street Protocol Emulator ASIC Competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/),
+built for Tiny Tapeout shuttle `ttihp27a` on IHP's 130 nm CMOS5L process. It takes 8x4 tiles
+and runs at 60 MHz.
 
-Live documentation site: https://matthewk84.github.io/protocol-emulator-asic/
+## The layout
 
-Interactive 3D GDS viewer: https://matthewk84.github.io/protocol-emulator-asic/viewer/
+![Annotated floorplan: every placed cell coloured by design block, with the area of each block](docs/images/die-floorplan-annotated.png)
 
-The protocol lives in software. The chip supplies two cycle-exact pin engines,
-a shared 256x16 instruction memory, FIFOs, a cross-lane trigger bus, a
-programmable CRC engine, and edge-sync helpers. UART, SPI, and I2C are example
-programs, not fixed peripherals.
+This is the finished layout, not a sketch. Each coloured mark is one real cell at its real
+position. The tools flatten the design, so a cell is coloured by the registers it feeds.
 
-![Annotated floorplan of the hardened 8x4 die](docs/images/die-floorplan-annotated.png)
+### See it in 3D
 
-## Quickstart
+[The 3D viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/) runs in the
+browser with nothing to install. Turn the chip, hide blocks or layers, pull the metal layers
+apart, or point at a cell to name it. It also links to the Tiny Tapeout viewer, which loads
+every polygon.
+
+| [Blocks](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=blocks) | [Layers](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=layers) | [Close-up](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=closeup) |
+| --- | --- | --- |
+| [![3D view of the design blocks on the die](docs/images/viewer-blocks.png)](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=blocks) | [![3D view of the six drawn layers, pulled apart](docs/images/viewer-layers.png)](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=layers) | [![3D view of real wires and transistors in a small window](docs/images/viewer-closeup.png)](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=closeup) |
+| Where each part of the design landed | Transistors at the bottom, four metal layers above | The real shapes in a 36 x 24 µm window |
+
+## How it works
+
+![Architecture: a host loader feeds two identical lanes that share a trigger bus](docs/images/architecture-block-diagram.png)
+
+A host loads both programs over SPI and then lets the lanes run. Each lane has its own copy
+of the 256-word program memory, so neither ever waits for the other. The hardware helps with the
+parts that are slow in software: CRC, line coding, timeouts and timestamps.
+
+![Instruction set: 20 instructions and the bits each one uses](docs/images/isa-encoding-map.png)
+
+## What it can run
+
+| Protocol | Rate at 60 MHz | Notes |
+| --- | --- | --- |
+| UART | set by the program | Send, receive and loopback, 8N1 |
+| SPI | set by the program | Controller, modes 0 to 3 |
+| I2C | set by the program | Write, with open-drain pins |
+| USB | 1.5 Mbps | Low speed, packets both ways, needs an outside transceiver |
+| JTAG | 1.71 MHz | Probe on one lane, target on the other |
+| Ethernet receive | 10 Mbps | Checks each frame and reports its length |
+| Ethernet both ways | 1.5 Mbps | Same frames and coding at a slower rate |
+
+These run in simulation, on the RTL and on the finished netlist. None has talked to a real
+device yet. [Program notes](programs/README.md) lists what each one leaves out.
+
+## Results
+
+![Area and timing: 20.3 % of the placed area in use, positive slack in all three corners](docs/images/silicon-metrics-area-timing.png)
+
+![Framing latency: the same clock count on every repeat](docs/images/framing-latency-timeline.png)
+
+| Check | Result |
+| --- | --- |
+| Tiny Tapeout precheck | Passed, including the full KLayout DRC |
+| Tests on the finished netlist | 33 of 33 pass |
+| Formal properties | 9 of 9 proved for runs of any length; 12 of 12 planted bugs caught |
+| Hardcaml model | Proved equivalent to the RTL, from each module up to the whole core |
+| Rust and Hardcaml models | Match the RTL on every clock of all 24 programs and in random fuzzing |
+
+The build also leaves warnings that do not block it: slew and load limits on SRAM pins, and
+46 Magic overlaps from the SRAM abstract.
+[Architecture](docs/architecture.md#slew-and-capacitance) explains each one. The numbers come
+from commit `9edcf0b`, gds run
+[52123513527](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52123513527),
+and are kept in [docs/harden.json](docs/harden.json).
+
+## Quick start
 
 ```sh
-# Assemble an example
+# Assemble and check an example
 cd toolchain
 cargo run -- assemble ../programs/uart_tx.s -o ../programs/uart_tx.hex
 cargo run -- check ../programs/uart_tx.s
 cargo test
 
-# RTL simulation
+# Simulate the RTL
 cd ../test
 make
 ```
 
-Host load sequence for the RP2350 demo board:
-
-1. Reset the tile.
-2. Read ID `0xD2C2`.
-3. Write the 256 instruction words.
-4. Start the lanes and raise `HOST_RUN`.
-
-After `ena=0` the tile loses state. Reload the program before running again.
-
-![Tiny Tapeout pinout and RP2350 reload sequence](docs/images/pinout-host-reload.png)
+![Pins and the six steps to load a program](docs/images/pinout-host-reload.png)
 
 ## Status
 
-All eighteen build issues (#1 to #18) are implemented. What is left is a run on real
-hardware and the submission itself (#19).
+![Submission track: design and checks done, hardware written but not run, submission open](docs/images/roadmap-submission-track.png)
 
-| Item | Status |
-| --- | --- |
-| Clock | 60 MHz. `CLOCK_PERIOD` 16.66 ns, 0 setup and 0 hold violations in all three corners |
-| Worst slack | Setup +2.19 ns (slow corner), hold +0.13 ns (fast corner) |
-| GDS | LibreLane flow complete, 0 routing errors, LVS match |
-| Tiny Tapeout precheck | Passed, including the full KLayout DRC |
-| Gate-level simulation | `TESTS=33 PASS=33 FAIL=0 SKIP=0` on the hardened netlist |
-| Active area | 243,244 um^2 (20.3 % of the placed area) |
-| Cut-through framing | Zero cycles of jitter; SOF to EOF 44 clocks, 733 ns |
-| Formal | 9 of 9 property sets proved by unbounded induction; 12 of 12 deliberate RTL bugs caught |
-| Hardcaml and Rust models | Match the RTL on every clock of all 24 programs and in constrained-random fuzzing. Hardcaml is also proved equivalent, from each module up to the whole core, for runs of any length |
-| Protocols | UART, SPI modes 0-3, I2C, low-speed USB, JTAG, Ethernet (10 Mbps receive, 1.5 Mbps transmit) |
-| FPGA | Zybo Z7-20 build with a self-checking loopback. **Not run** in Vivado or on the board |
-| Demo board | RP2350 loader, tested against the simulated chip. **Not run** on a board |
-| Pmod | Net tables and parts list. **Not built** |
+Three things have not been run on hardware:
 
-The harden finished with warnings that do not block it: slew and capacitance limits on
-SRAM macro pins, 46 Magic overlaps from the SRAM abstract, and unset `VSRC_LOC_FILES` /
-`PNR_SDC_FILE` / `SIGNOFF_SDC_FILE`. [Architecture](docs/architecture.md#slew-and-capacitance)
-explains each one. Numbers come from commit `9edcf0b`, run
-[52123513527](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52123513527), and
-are in [docs/harden.json](docs/harden.json).
+- the [Zybo Z7-20 build](fpga/zybo-z7-20/README.md), with its self-checking loopback
+- the [RP2350 loader](host/README.md) for the demo board, tested against a simulated chip
+- the [Pmod](hardware/pmod/README.md), which is net tables and a parts list
 
-![Post-fill area and LibreLane tool frequency estimates](docs/images/silicon-metrics-area-timing.png)
-
-![Cut-through framing latency timeline](docs/images/framing-latency-timeline.png)
+The submission is due **18 January 2027, 11:59 pm AoE**.
 
 ## Documentation
 
-- [Datasheet site](https://matthewk84.github.io/protocol-emulator-asic/)
-- [3D GDS viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/)
-- [Datasheet](docs/info.md)
-- [Architecture and ISA](docs/architecture.md)
-- [Framing latency](docs/framing-latency.md)
-- [Power of Ten matrix](docs/power-of-ten.md)
-- [Verification](docs/verification.md)
-- [Program notes](programs/README.md)
-- [Zybo Z7-20 build](fpga/zybo-z7-20/README.md)
-- [RP2350 loader](host/README.md)
-- [External Pmod](hardware/pmod/README.md)
-- [Wire format](docs/wire-format.md)
-- [Formal properties](formal/README.md)
+| Read this | To learn |
+| --- | --- |
+| [Datasheet](docs/info.md) | What the chip does and how to use it |
+| [Architecture and ISA](docs/architecture.md) | How it is built, every instruction, the host commands |
+| [Framing latency](docs/framing-latency.md) | The clock count of each pin path |
+| [Verification](docs/verification.md) | What was checked, how, and where AI was used |
+| [Wire format](docs/wire-format.md) | The example frame format |
+| [Formal properties](formal/README.md) | What is proved about the RTL |
+| [Power of Ten](docs/power-of-ten.md) | The coding rules and how they are enforced |
 
-![Architecture block diagram](docs/images/architecture-block-diagram.png)
+## Redrawing the pictures
 
-![16-bit ISA encoding map](docs/images/isa-encoding-map.png)
+The pictures and the viewer are drawn from a finished build, so they can be made again after
+any change. Download the `GDS_logs` artifact of a gds run, then:
 
-![Submission roadmap](docs/images/roadmap-submission-track.png)
+```sh
+python3 scripts/extract_floorplan.py runs/wokwi/final   # needs klayout and Pillow
+node scripts/generate_docs_graphics.cjs                 # needs Playwright and Pillow
+```
 
 ## Contest links
 
-- Competition page: https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/
-- Jane Street announcement: https://blog.janestreet.com/protocol-emulator-asic-competition/
-- Shuttle: https://app.tinytapeout.com/shuttles/ttihp27a
+[Competition page](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/) ·
+[Jane Street announcement](https://blog.janestreet.com/protocol-emulator-asic-competition/) ·
+[Shuttle ttihp27a](https://app.tinytapeout.com/shuttles/ttihp27a)

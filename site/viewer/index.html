@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dual-Engine Pin CPU: 3D layout viewer</title>
+  <meta name="description" content="Turn the finished Dual-Engine Pin CPU layout in 3D: design blocks, metal layers, and real polygons up close.">
+  <link rel="stylesheet" href="../styles/tokens.css">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Dual-Engine Pin CPU <span>3D layout viewer</span></h1>
+    <div class="group" role="group" aria-label="View">
+      <button type="button" data-view="blocks" aria-pressed="true">Blocks</button>
+      <button type="button" data-view="layers" aria-pressed="false">Layers</button>
+      <button type="button" data-view="closeup" aria-pressed="false">Close-up</button>
+    </div>
+    <nav class="group links">
+      <a id="full-viewer" href="https://gds-viewer.tinytapeout.com/">Every polygon in the Tiny Tapeout viewer</a>
+      <a href="../">Datasheet</a>
+    </nav>
+  </header>
+  <div class="stage">
+    <div class="view">
+    <canvas id="scene" tabindex="0" aria-label="3D view of the chip. Drag to turn, scroll to zoom, arrow keys also work."></canvas>
+    <div id="labels" aria-hidden="true"></div>
+    <p id="status" role="status">Loading the layout</p>
+    <footer class="hint"><span id="readout"></span><span>Drag to turn. Scroll or pinch to zoom. Shift-drag to move.</span></footer>
+    <noscript><p class="noscript">The 3D view needs JavaScript.</p></noscript>
+    </div>
+    <aside class="panel" aria-label="Parts shown">
+      <div id="legend"></div>
+      <label id="spread-field">Pull the layers apart
+        <input id="spread" type="range" min="0" max="1" step="0.01">
+      </label>
+      <p id="note"></p>
+      <button type="button" id="reset">Reset the view</button>
+    </aside>
+  </div>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

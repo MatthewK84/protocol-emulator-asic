@@ -4,7 +4,7 @@
 
 This design is a reprogrammable protocol emulator. There are no fixed UART, SPI,
 or I2C peripherals. Two identical pin engines execute a 16-bit instruction
-stream from a shared 256-word memory. Each engine can set pin values, set output
+stream from its own copy of a 256-word memory. Each engine can set pin values, set output
 enables, sample pins, wait on levels or edges, delay for a bounded number of
 cycles, shift bits, and exchange bytes with the host through small FIFOs.
 
@@ -19,12 +19,12 @@ and loses power, the host must reload instruction memory before starting a lane.
 The hardened clock is 60 MHz (16.66 ns). Setup and hold are met in all three corners.
 Documentation site:
 https://matthewk84.github.io/protocol-emulator-asic/
-3D GDS viewer:
+3D viewer:
 https://matthewk84.github.io/protocol-emulator-asic/viewer/
 
 ![Clean die render of the hardened Dual-Engine Pin CPU v2](images/die-render-clean.png)
 
-![Annotated floorplan with SRAM macros and logic cloud](images/die-floorplan-annotated.png)
+![Annotated floorplan: every placed cell coloured by design block](images/die-floorplan-annotated.png)
 
 ## How to test
 

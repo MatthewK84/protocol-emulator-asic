@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Die render</title>
+  <link rel="stylesheet" href="../../site/styles/tokens.css">
+  <link rel="stylesheet" href="figure.css">
+</head>
+<body>
+  <main class="fig" style="padding:0"><canvas id="die" width="2400" height="990" style="display:block;width:1200px;height:495px"></canvas></main>
+  <script type="module">
+    import { byId, done, tintedLayer, token } from "./figure.js";
+
+    const LAYERS = [["active", 0.16], ["poly", 0.14], ["metal1", 0.2], ["metal2", 0.95], ["metal3", 1], ["metal4", 0.85]];
+    const context = byId("die").getContext("2d");
+    context.fillStyle = token("--bg-app");
+    context.fillRect(0, 0, 2400, 990);
+    for (const [name, strength] of LAYERS) {
+      context.drawImage(await tintedLayer(name, token(`--layer-${name}`), strength), 0, 0, 2400, 990);
+    }
+    done();
+  </script>
+</body>
+</html>

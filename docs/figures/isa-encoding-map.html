@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Instruction encoding</title>
+  <link rel="stylesheet" href="../../site/styles/tokens.css">
+  <link rel="stylesheet" href="figure.css">
+  <style>
+    .line { display: grid; grid-template-columns: 44px 76px 560px 1fr; gap: 0 18px; align-items: center; height: 34px; border-top: 1px solid var(--border-subtle); }
+    .head { height: 30px; border: 0; color: var(--text-muted); font-size: 14px; }
+    .bits { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; }
+    .bits i { height: 26px; border-radius: 2px; background: var(--bg-panel); }
+    .bits b { display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 2px; background: var(--bg-selected); border: 1px solid var(--accent); font: 14px var(--mono); overflow: hidden; }
+    .bits b.op { background: var(--accent); color: var(--bg-app); font-weight: 700; }
+    .bits span { text-align: center; }
+    .name { font: 700 16px var(--mono); }
+    .what { color: var(--text-secondary); font-size: 15px; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <main class="fig">
+    <h1>Instruction set</h1>
+    <p class="sub">20 instructions, 16 bits each. The top five bits pick the instruction; an unused code stops the lane and raises a fault.</p>
+    <div id="table"></div>
+    <p class="src">Registers: ACC, X, Y, OSR (shift out), ISR (shift in), CNT, WDL and WDH (watchdog limit). From src/pe_isa.vh and src/pe_lane.v. Dark cells are ignored.<br>v: level to drive. msb: top bit first. lvl: level to wait for. w: wait, not set. clr: clear, not set.</p>
+  </main>
+  <script type="module">
+    import { byId, done } from "./figure.js";
+
+    /** Opcode, mnemonic, fields as [name, high bit, low bit], meaning. */
+    const ROWS = [
+      ["00", "NOP", [], "Do nothing for one clock"],
+      ["01", "SET", [["pin", 10, 9], ["v", 8, 8]], "Drive a pin high or low"],
+      ["02", "OUT", [["pin", 10, 9], ["msb", 8, 8]], "Send the next bit of OSR to a pin"],
+      ["03", "OE", [["pin", 10, 9], ["on", 8, 8]], "Turn a pin's driver on or off"],
+      ["04", "IN", [["pin", 10, 9], ["msb", 8, 8]], "Shift a pin into ISR"],
+      ["05", "WAIT", [["mode", 10, 9], ["pin", 8, 7], ["lvl", 6, 6]], "Wait for a level or an edge"],
+      ["06", "DELAY", [["0", 10, 10], ["from", 9, 8], ["count", 7, 0]], "Wait a count, X, or Y:X clocks"],
+      ["06", "DELAY", [["1", 10, 10], ["pin", 9, 8], ["v", 7, 7], ["count", 6, 0]], "Drive a pin, then wait"],
+      ["07", "LDI", [["reg", 10, 8], ["value", 7, 0]], "Load a number"],
+      ["08", "MOV", [["to", 10, 8], ["from", 7, 5]], "Copy a register"],
+      ["09", "ALU", [["op", 10, 8], ["reg", 7, 5], ["number", 4, 0]], "Shift, and, or, xor, add, sub, not"],
+      ["0A", "JMP", [["if", 10, 8], ["address", 7, 0]], "Jump: always, zero, pin, timeout, data"],
+      ["0B", "DJNZ", [["reg", 10, 8], ["address", 7, 0]], "Count down and loop"],
+      ["0C", "FIFO", [["dir", 10, 10]], "Push ISR, or pull a byte into OSR"],
+      ["0D", "TRIG", [["w", 10, 10], ["line", 9, 8], ["clr", 7, 7]], "Set, clear or wait for a trigger line"],
+      ["0E", "CRC", [["step", 10, 9], ["pin", 8, 7]], "Start, feed from ACC or a pin, or read"],
+      ["0F", "TSCAP", [], "Save the clock count"],
+      ["10", "SYNC", [["mode", 10, 8], ["pin", 1, 0]], "Edge, NRZI, Manchester, stuffing, vote"],
+      ["11", "HALT", [], "Stop the lane"],
+      ["12", "CFG", [["index", 10, 8], ["value", 7, 0]], "Set the jump pin or cut-through mode"],
+      ["13", "GET", [["to", 10, 8], ["what", 7, 5]], "Read status, timestamp, CRC or FIFO"],
+    ];
+
+    /** @param {[string, number, number][]} fields @returns {string} cells for bits 10 to 0 */
+    function payload(fields) {
+      const covered = new Set(fields.flatMap(([, high, low]) => Array.from({ length: high - low + 1 }, (_, i) => low + i)));
+      const blanks = Array.from({ length: 11 }, (_, bit) => bit).filter((bit) => !covered.has(bit));
+      const cells = [...fields.map(([name, high, low]) => ({ high, html: `<b style="grid-column:${16 - high} / span ${high - low + 1};grid-row:1">${name}</b>` })),
+        ...blanks.map((bit) => ({ high: bit, html: `<i style="grid-column:${16 - bit};grid-row:1"></i>` }))];
+      return cells.sort((a, b) => b.high - a.high).map((cell) => cell.html).join("");
+    }
+
+    const bits = Array.from({ length: 16 }, (_, i) => `<span class="mono">${15 - i}</span>`).join("");
+    byId("table").innerHTML = `<div class="line head"><span>Code</span><span>Name</span><div class="bits">${bits}</div><span>What it does</span></div>`
+      + ROWS.map(([code, name, fields, what]) => `<div class="line"><span class="mono muted">${code}</span><span class="name">${name}</span>
+        <div class="bits"><b class="op" style="grid-column:1 / span 5;grid-row:1">${parseInt(code, 16).toString(2).padStart(5, "0")}</b>${payload(fields)}</div><span class="what">${what}</span></div>`).join("");
+    done();
+  </script>
+</body>
+</html>

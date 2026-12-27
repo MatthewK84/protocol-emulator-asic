@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Banner</title>
+  <link rel="stylesheet" href="../../site/styles/tokens.css">
+  <link rel="stylesheet" href="figure.css">
+  <style>
+    .fig { height: 440px; padding: 0; background: var(--bg-app); }
+    iframe { position: absolute; right: 0; top: 0; width: 760px; height: 440px; border: 0; }
+    .copy { position: absolute; left: 48px; top: 60px; width: 520px; }
+    h1 { margin: 0; font-size: 52px; line-height: 1.05; font-weight: 750; letter-spacing: -0.025em; }
+    .lead { margin: 18px 0 26px; font-size: 21px; line-height: 1.4; color: var(--text-secondary); }
+    .facts { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 0 34px; margin: 0; }
+    .facts dt { grid-row: 2; color: var(--text-muted); font-size: 15px; }
+    .facts dd { margin: 0; font-size: 26px; font-weight: 650; }
+  </style>
+</head>
+<body>
+  <main class="fig">
+    <iframe id="view" src="../../site/viewer/?capture=1&view=layers&labels=0&hide=active,poly&yaw=-32&pitch=31&distance=2700&spread=92&x=775&y=330&z=200"></iframe>
+    <div class="copy">
+      <h1>Dual-Engine<br>Pin CPU</h1>
+      <p class="lead">A chip with no fixed protocols.<br>UART, SPI, I2C, USB, JTAG and Ethernet<br>are programs you load.</p>
+      <dl class="facts" id="facts"></dl>
+    </div>
+  </main>
+  <script type="module">
+    import { byId, done, format, loadJson } from "./figure.js";
+
+    const harden = await loadJson("../harden.json");
+    const facts = [[`${format(1000 / harden.clock_period_ns)} MHz`, "clock, timing met"], ["2 lanes", "8 protocol pins"], ["130 nm", "IHP CMOS5L"]];
+    byId("facts").innerHTML = facts.map(([value, name]) => `<dd>${value}</dd><dt>${name}</dt>`).join("");
+    const frame = /** @type {HTMLIFrameElement} */ (byId("view"));
+    const timer = setInterval(() => {
+      if (frame.contentDocument?.documentElement.dataset.ready !== "true") return;
+      clearInterval(timer);
+      done();
+    }, 50);
+  </script>
+</body>
+</html>

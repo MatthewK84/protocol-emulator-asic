@@ -105,7 +105,7 @@
     {
       "file": "src/pe_core.v",
       "lines": 282,
-      "role": "Shared IMEM, host loader, trigger bus, FIFOs, cycle counter, two lanes."
+      "role": "Program memory, host loader, trigger bus, FIFOs, cycle counter, two lanes."
     }
   ],
   "pins": [

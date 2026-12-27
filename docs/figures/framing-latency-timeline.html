@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Framing latency</title>
+  <link rel="stylesheet" href="../../site/styles/tokens.css">
+  <link rel="stylesheet" href="figure.css">
+  <style>
+    .bars { display: grid; grid-template-columns: 330px 1fr 190px; gap: 11px 18px; align-items: center; }
+    .bars .t { height: 22px; background: var(--accent); border-radius: 0 4px 4px 0; }
+    .bars .what small { display: block; color: var(--text-muted); font: 14px var(--mono); }
+    .bars .what { font-size: 16px; line-height: 1.3; }
+    .bars .num { text-align: left; font-size: 16px; }
+    .pipe { display: grid; grid-template-columns: 2fr 1fr; margin: 6px 0 0; gap: 3px; }
+    .pipe div { padding: 12px 16px; background: var(--bg-raised); border-top: 4px solid var(--accent); font-size: 15px; color: var(--text-secondary); }
+    .pipe b { display: block; color: var(--text-primary); font-size: 17px; }
+  </style>
+</head>
+<body>
+  <main class="fig">
+    <h1>Framing with no jitter</h1>
+    <p class="sub">Every repeat of every path took exactly the same number of clocks: smallest and largest are equal</p>
+    <div class="bars" id="bars"></div>
+    <h2 style="margin-top:28px">From a pin, through a lane, back to a pin</h2>
+    <div class="pipe"><div><b>2 clocks: synchronize</b>two flops make an outside signal safe to read</div><div><b>1 clock: execute</b>the pin changes on this edge</div></div>
+    <p class="src" id="src"></p>
+  </main>
+  <script type="module">
+    import { byId, done, format, loadJson } from "./figure.js";
+
+    const ROWS = [["Lane 0 trigger to lane 1 pin", "cutthru_xt.s", 2], ["Trigger to halt, copying a pin", "cutthru_fwd.s", 6], ["Send: frame start to frame end", "cutthru_tx.s", 44], ["Receive: trigger to frame end", "cutthru_rx.s", 46], ["Loop: send start to receive end", "cutthru_loop.s", 48], ["Send: frame start to next start", "cutthru_tx.s", 59]];
+    const period = (await loadJson("../harden.json")).clock_period_ns;
+    byId("bars").innerHTML = ROWS.map(([name, program, clocks]) => `<div class="what">${name}<small>${program}</small></div><div><div class="t" style="width:${clocks / 59 * 100}%"></div></div><div class="num">${clocks} clocks <span class="muted">${format(clocks * period)} ns</span></div>`).join("");
+    byId("src").textContent = `Measured at the pins in RTL simulation and again on the finished netlist. Times are clock counts x ${period} ns, not separate measurements.`;
+    done();
+  </script>
+</body>
+</html>
