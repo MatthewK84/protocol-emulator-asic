@@ -13,6 +13,7 @@ pub struct Capture {
     pub halted: bool,
 }
 
+#[allow(dead_code)] // not every test file loads a published program
 pub fn load(program: &str) -> Machine {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../programs");
     Machine::new(read_hex(&dir.join(program)).expect("image"))

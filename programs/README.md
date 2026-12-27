@@ -105,6 +105,9 @@ every bit, and accepted a 1518-byte frame at every phase tested with the clock 3
 off either way. For each frame it reports the FCS verdict and the length, and it keeps up with
 minimum-size frames at the minimum gap. It does not report the frame's bytes.
 
+A lane can also transmit at 10 Mbps, but the host SPI link cannot supply the bytes, so that
+program is a test (`toolchain/tests/eth_tx_10m.s`) and not in this directory.
+
 **Never wire these pins to an RJ45.** A 10BASE-T line is a transformer-coupled
 differential pair of about ±2.5 V, and some cables carry 48 V power. Needed in between:
 
