@@ -38,6 +38,7 @@
 
   "//": "IHP SRAM macros. One program memory per lane keeps fetch cycle-exact. Six more are the packet buffers.",
   "//": "Columns are 5.5 stripe pitches apart, so every macro meets the power stripes the same two ways.",
+  "//": "The upper two are not flipped: their pins face down, into the gap that holds the logic of all six.",
   "//": "PDN values below follow TinyTapeout/ttihp-cmos5l-sram-example so the macros are powered.",
   "meta": {
     "flow": "Classic",
@@ -54,10 +55,10 @@
         "u_core.u_imem.sram1": { "location": [250.64, 3.78], "orientation": "FS" },
         "u_core.u_txbuf.sram0": { "location": [497.92, 3.78], "orientation": "FS" },
         "u_core.u_txbuf.sram1": { "location": [745.20, 3.78], "orientation": "FS" },
-        "u_core.u_txbuf.sram2": { "location": [992.48, 189.00], "orientation": "FS" },
+        "u_core.u_txbuf.sram2": { "location": [992.48, 189.00], "orientation": "N" },
         "u_core.u_rxbuf.sram0": { "location": [992.48, 3.78], "orientation": "FS" },
         "u_core.u_rxbuf.sram1": { "location": [1239.76, 3.78], "orientation": "FS" },
-        "u_core.u_rxbuf.sram2": { "location": [1239.76, 189.00], "orientation": "FS" }
+        "u_core.u_rxbuf.sram2": { "location": [1239.76, 189.00], "orientation": "N" }
       },
       "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_256x16_c2_bm_bist.gds"],
       "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef"],

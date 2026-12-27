@@ -6,10 +6,30 @@ use crate::isa::*;
 use crate::sim::*;
 
 const HOST_NAMES: [&str; HOST_OPS] = [
-    "nop", "id", "wr_imem", "rd_imem", "wr_cfg", "rd_stat", "tx_push", "rx_pop", "start", "halt",
-    "eng_rst", "rd_ts", "wr_crc", "wr_edge", "rd_fault", "illegal",
+    "nop",
+    "id",
+    "wr_imem",
+    "rd_imem",
+    "wr_cfg",
+    "rd_stat",
+    "tx_push",
+    "rx_pop",
+    "start",
+    "halt",
+    "eng_rst",
+    "rd_ts",
+    "wr_crc",
+    "wr_edge",
+    "rd_fault",
+    "tx_burst",
+    "rx_burst",
+    "buf_cfg",
+    "rd_level",
+    "wr_imem_lane",
+    "rd_imem_lane",
+    "illegal",
 ];
-const HOST_OPS: usize = 16;
+const HOST_OPS: usize = 22;
 const OP_NAMES: [&str; 20] = [
     "nop", "set", "out", "oe", "in", "wait", "delay", "ldi", "mov", "alu", "jmp", "djnz", "fifo",
     "trig", "crc", "tscap", "sync", "halt", "cfg", "get",
@@ -40,8 +60,15 @@ const EVENT_NAMES: [&str; EVENTS] = [
     "stuff_drop",
     "stuff_error",
     "manchester_violation",
+    "tx_buf_held",
+    "tx_buf_flushed",
+    "tx_buf_start_level",
+    "rx_buf_byte",
+    "rx_buf_backlog",
+    "buf_cleared_with_data",
+    "lane_programs_differ",
 ];
-const EVENTS: usize = 20;
+const EVENTS: usize = 27;
 
 pub struct Coverage {
     pub ops: [[u64; SUB]; 20],
@@ -102,16 +129,31 @@ impl Coverage {
         self.hit("ext_trigger", (ci.ui >> 5) & 1 != 0);
         self.hit("tx_fifo_full", m.tx[0].full() || m.tx[1].full());
         self.hit("rx_fifo_full", m.rx[0].full() || m.rx[1].full());
+        self.buffers(m, ci);
         let mut li = 0usize;
         while li < 2 {
             let l = &m.lane[li];
             let held = ci.eng_rst || ((ci.halt | ci.start) >> li) & 1 != 0;
             let go = (run || window) && m.fetch_valid && !l.halted && !held;
             if go && l.state == ST_EXEC {
-                self.instruction(li, m.imem[l.pc as usize]);
+                self.instruction(li, m.imem[li][l.pc as usize]);
             }
             li += 1;
         }
+    }
+
+    fn buffers(&mut self, m: &Machine, ci: &CoreIn) {
+        let cfg = &m.buf_cfg;
+        let waiting = cfg.tx_on && !m.tx_buf.open && m.tx_buf.stored > 0;
+        let enough = m.tx_buf.stored / 8 >= cfg.start as usize;
+        self.hit("tx_buf_held", waiting && !enough);
+        self.hit("tx_buf_flushed", waiting && !enough && ci.tx_flush);
+        self.hit("tx_buf_start_level", waiting && enough && cfg.start > 0);
+        self.hit("rx_buf_byte", cfg.rx_on && ci.rx_pop == Some(cfg.rx_lane));
+        self.hit("rx_buf_backlog", m.rx_buf.stored > FIFO_DEPTH);
+        let holding = m.tx_buf.level() + m.rx_buf.level() > 0;
+        self.hit("buf_cleared_with_data", cfg.clear && holding);
+        self.hit("lane_programs_differ", m.imem[0] != m.imem[1]);
     }
 
     fn instruction(&mut self, li: usize, word: u16) {

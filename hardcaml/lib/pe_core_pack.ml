@@ -3,19 +3,15 @@
 open Hardcaml
 open Signal
 
-let pins (i : _ Pe_core_intf.I.t) l0 l1 rx0 rx1 trig cycle_cnt h =
+let pins (i : _ Pe_core_intf.I.t) l0 l1 trig cycle_cnt h (bufs : Pe_core_bufs.view) =
   ( Pe_core_out.uo i.ena h.Host_loader_intf.O.miso h.ready l0.Pe_lane_intf.O.halted
-      l1.Pe_lane_intf.O.halted rx0.Pe_fifo.O.empty rx1.Pe_fifo.O.empty
+      l1.Pe_lane_intf.O.halted bufs.rx_empty.(0) bufs.rx_empty.(1)
       trig.Pe_trig.O.any_trig cycle_cnt
   , Pe_core_out.uio i.ena l1.Pe_lane_intf.O.pin_out l0.Pe_lane_intf.O.pin_out
   , Pe_core_out.oe i.ena l1.Pe_lane_intf.O.pin_oe l0.Pe_lane_intf.O.pin_oe )
 
-let pack (i : _ Pe_core_intf.I.t) l0 l1 rx0 rx1 trig cycle_cnt h =
-  let uo_out, uio_out, uio_oe = pins i l0 l1 rx0 rx1 trig cycle_cnt h in
-  { Pe_core_intf.O.uo_out; uio_out; uio_oe }
-
-let pack_dbg (i : _ Pe_core_intf.I.t) imem l0 l1 tx0 tx1 rx0 rx1 trig cycle_cnt h =
-  let uo_out, uio_out, uio_oe = pins i l0 l1 rx0 rx1 trig cycle_cnt h in
+let pack_dbg (i : _ Pe_core_intf.I.t) imem l0 l1 tx0 tx1 rx0 rx1 trig cycle_cnt h bufs =
+  let uo_out, uio_out, uio_oe = pins i l0 l1 trig cycle_cnt h bufs in
   { Pe_core_intf.Dbg.uo_out
   ; uio_out
   ; uio_oe
@@ -38,4 +34,7 @@ let pack_dbg (i : _ Pe_core_intf.I.t) imem l0 l1 tx0 tx1 rx0 rx1 trig cycle_cnt 
   ; tclr1 = l1.trig_clr
   ; ins0 = imem.Pe_imem.O.rdata0
   ; ins1 = imem.rdata1
+  ; buf_cfg = bufs.dbg_cfg
+  ; txb = bufs.dbg_tx
+  ; rxb = bufs.dbg_rx
   }

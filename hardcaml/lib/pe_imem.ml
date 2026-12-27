@@ -1,4 +1,4 @@
-(* 256x16 instruction memory. One-cycle registered SRAM read. *)
+(* Two 256x16 instruction memories, one per lane. One-cycle registered SRAM read. *)
 
 open Hardcaml
 open Signal
@@ -8,7 +8,8 @@ module I = struct
     { clk : 'a
     ; rst_n : 'a
     ; host_sel : 'a
-    ; we : 'a
+    ; we : 'a [@bits 2]
+    ; rsel_h : 'a
     ; waddr : 'a [@bits 8]
     ; wdata : 'a [@bits 16]
     ; raddr0 : 'a [@bits 8]
@@ -27,35 +28,34 @@ module O = struct
   [@@deriving sexp_of, hardcaml]
 end
 
-let addr0 host_sel we waddr raddr_h raddr0 =
-  mux2 host_sel (mux2 we waddr raddr_h) raddr0
-
-let addr1 host_sel waddr raddr1 = mux2 host_sel waddr raddr1
+(* One lane's copy. A write to either copy keeps both off the lane address. *)
+let copy name (i : _ I.t) men_q we raddr =
+  let host_addr = mux2 (i.we <>:. 0) i.waddr i.raddr_h in
+  let address = mux2 i.host_sel host_addr raddr in
+  let write = i.host_sel &: we &: men_q in
+  (Ram.create ~name ~collision_mode:Ram.Collision_mode.Read_before_write ~size:256
+     ~write_ports:
+       [| { Write_port.write_clock = i.clk
+          ; write_address = address
+          ; write_enable = write
+          ; write_data = i.wdata
+          }
+       |]
+     ~read_ports:
+       [| { Read_port.read_clock = i.clk
+          ; read_address = address
+          ; read_enable = men_q &: ~:write
+          }
+       |]
+     ()).(0)
 
 let create _scope (i : _ I.t) : _ O.t =
   (* Match src/pe_imem.v: the RAM registers its own inputs on the rising edge. *)
   let spec = Pe_util.spec i.clk i.rst_n in
-  let a0 = addr0 i.host_sel i.we i.waddr i.raddr_h i.raddr0 in
-  let a1 = addr1 i.host_sel i.waddr i.raddr1 in
   let men_q = reg spec ~enable:vdd vdd -- "men_q" in
-  let write = i.host_sel &: i.we &: men_q in
-  let read = men_q &: ~:write in
-  let q =
-    Ram.create ~name:"imem" ~collision_mode:Ram.Collision_mode.Read_before_write ~size:256
-      ~write_ports:
-        [| { Write_port.write_clock = i.clk
-           ; write_address = a0
-           ; write_enable = write
-           ; write_data = i.wdata
-           }
-        |]
-      ~read_ports:
-        [| { Read_port.read_clock = i.clk; read_address = a0; read_enable = read }
-         ; { Read_port.read_clock = i.clk; read_address = a1; read_enable = read }
-        |]
-      ()
-  in
-  { O.rdata0 = q.(0); rdata1 = q.(1); rdata_h = q.(0) }
+  let rdata0 = copy "imem0" i men_q (bit i.we 0) i.raddr0 in
+  let rdata1 = copy "imem1" i men_q (bit i.we 1) i.raddr1 in
+  { O.rdata0; rdata1; rdata_h = mux2 i.rsel_h rdata1 rdata0 }
 
 let hierarchical scope i =
   let module H = Hierarchy.In_scope (I) (O) in

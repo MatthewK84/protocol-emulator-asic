@@ -35,12 +35,13 @@ MODULE_ROLES = {
     "project.v": "Tiny Tapeout top. Synchronizes ui_in/uio_in and instantiates pe_core.",
     "pe_sync2.v": "Two-flop synchronizer for asynchronous board inputs.",
     "pe_fifo.v": "Depth-4, 8-bit FIFO. Overflow and underflow are ignored.",
+    "pe_pktbuf.v": "Packet buffer: a 1,536-byte queue in three SRAM macros, with an optional start level.",
     "pe_watchdog.v": "16-bit stall bound. Arms only after load. Zero means 65536 cycles.",
     "pe_alu.v": "Combinational 8-bit ALU. Shift amount 0 is treated as 1.",
     "pe_crc.v": "Programmable bit-serial CRC/LFSR, width 1..32, optional reflect.",
     "pe_edge_sync.v": "Edge, NRZI, stuff, Manchester, and majority helpers.",
     "sram_bb.v": "Black-box declaration of the IHP SRAM macro for synthesis and lint.",
-    "pe_imem.v": "Two 256x16 SRAM macros. The next PC drives the address pins directly.",
+    "pe_imem.v": "Two 256x16 SRAM macros, one program per lane. The next PC drives the address pins directly.",
     "pe_decode.v": "Static field decode of one 16-bit instruction word.",
     "pe_regfile.v": "Eight 8-bit registers. Synchronous write, async read.",
     "pe_trig.v": "Four-line cross-lane trigger bus. SET holds until CLR.",
@@ -160,6 +161,8 @@ PROGRAM_PURPOSE = {
     "jtag_idcode.s": "JTAG probe on lane 0, target TAP on lane 1",
     "eth_10baset.s": "802.3 frames with Manchester coding at 1.5 Mbps, both directions",
     "eth_10baset_rx.s": "10BASE-T frame check and length at 10 Mbps, receive only",
+    "eth_rx_10m.s": "10BASE-T receiver at 10 Mbps, keeps every byte in the packet buffer",
+    "eth_tx_10m.s": "10BASE-T transmitter at 10 Mbps, fed by the packet buffer",
 }
 
 PIN_GROUPS = {

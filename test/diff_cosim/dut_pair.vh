@@ -10,6 +10,8 @@
   wire [16:0] h_wd0, h_wd1;
   wire [3:0] h_trig, h_tset0, h_tclr0, h_tset1, h_tclr1;
   wire [15:0] h_ins0, h_ins1;
+  wire [13:0] h_buf_cfg;
+  wire [21:0] h_txb, h_rxb;
 
   tt_um_matthewk84_dual_pin_cpu gold (
       .ui_in(ui_in), .uo_out(g_uo), .uio_in(uio_in), .uio_out(g_uio),
@@ -23,8 +25,19 @@
       .tx0_lvl(h_tx0), .tx1_lvl(h_tx1), .rx0_lvl(h_rx0), .rx1_lvl(h_rx1),
       .crc0(h_crc0), .crc1(h_crc1), .wd0(h_wd0), .wd1(h_wd1), .trig(h_trig),
       .tset0(h_tset0), .tclr0(h_tclr0), .tset1(h_tset1), .tclr1(h_tclr1),
-      .ins0(h_ins0), .ins1(h_ins1)
+      .ins0(h_ins0), .ins1(h_ins1), .buf_cfg(h_buf_cfg), .txb(h_txb), .rxb(h_rxb)
   );
+
+  // Packet buffer registers, packed the way both models report them.
+  wire [13:0] g_buf_cfg = {gold.u_core.rxb_filled, gold.u_core.buf_clear,
+                           gold.u_core.rxb_lane, gold.u_core.rxb_on, gold.u_core.txb_lane,
+                           gold.u_core.txb_on, gold.u_core.txb_start};
+  wire [21:0] g_txb = {gold.u_core.u_txbuf.open, gold.u_core.u_txbuf.reading,
+                       gold.u_core.u_txbuf.out_valid, gold.u_core.u_txbuf.out_data,
+                       gold.u_core.u_txbuf.stored};
+  wire [21:0] g_rxb = {gold.u_core.u_rxbuf.open, gold.u_core.u_rxbuf.reading,
+                       gold.u_core.u_rxbuf.out_valid, gold.u_core.u_rxbuf.out_data,
+                       gold.u_core.u_rxbuf.stored};
 
   task check_eq;
     input [255:0] name;
@@ -62,6 +75,9 @@
       check_eq("tset0", gold.u_core.u_lane0.trig_set, h_tset0);
       check_eq("tclr0", gold.u_core.u_lane0.trig_clr, h_tclr0);
       check_eq("tset1", gold.u_core.u_lane1.trig_set, h_tset1);
+      check_eq("buf_cfg", g_buf_cfg, h_buf_cfg);
+      check_eq("txb", g_txb, h_txb);
+      check_eq("rxb", g_rxb, h_rxb);
       check_eq("tclr1", gold.u_core.u_lane1.trig_clr, h_tclr1);
     end
   endtask

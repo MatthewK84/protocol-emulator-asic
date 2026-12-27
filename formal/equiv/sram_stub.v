@@ -26,9 +26,12 @@ module RM_IHPSG13_1P_256x16_c2_bm_bist (
   wire unused_tie = A_DLY ^ A_BIST_CLK ^ A_BIST_EN ^ A_BIST_MEN ^ A_BIST_WEN ^
                     A_BIST_REN ^ (|A_BIST_ADDR) ^ (|A_BIST_DIN) ^ (|A_BIST_BM);
 
+  integer i;
   always @(posedge A_CLK) begin
     if (A_MEN && A_WEN) begin
-      mem[A_ADDR] <= (A_DIN & A_BM) | (mem[A_ADDR] & ~A_BM);
+      for (i = 0; i < 16; i = i + 1) begin
+        if (A_BM[i]) mem[A_ADDR][i] <= A_DIN[i];
+      end
     end
     if (A_MEN && A_REN) begin
       A_DOUT <= mem[A_ADDR];

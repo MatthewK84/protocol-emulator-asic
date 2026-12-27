@@ -8,4 +8,5 @@ pub mod disasm;
 pub mod fuzz;
 pub mod hex;
 pub mod isa;
+pub mod pktbuf;
 pub mod sim;

@@ -19,6 +19,12 @@ let legal cmd =
   |: (cmd ==:. Pe_host.h_wr_crc)
   |: (cmd ==:. Pe_host.h_wr_edge)
   |: (cmd ==:. Pe_host.h_rd_fault)
+  |: (cmd ==:. Pe_host.h_tx_burst)
+  |: (cmd ==:. Pe_host.h_rx_burst)
+  |: (cmd ==:. Pe_host.h_buf_cfg)
+  |: (cmd ==:. Pe_host.h_rd_level)
+  |: (cmd ==:. Pe_host.h_wr_imem_lane)
+  |: (cmd ==:. Pe_host.h_rd_imem_lane)
 
 let resp0 cmd status fault =
   mux2 (cmd ==:. Pe_host.h_id) (Pe_util.u 0xD2 8)

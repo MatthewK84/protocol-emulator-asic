@@ -5,16 +5,18 @@
 
 use crate::coverage::Coverage;
 use crate::isa::IMEM_WORDS;
-use crate::sim::{CoreIn, Lane, Machine};
+use crate::pktbuf::PktBuf;
+use crate::sim::{BufCfg, CoreIn, Lane, Machine};
 use std::io::BufRead;
 
-const IN_FIELDS: usize = 17;
+const IN_FIELDS: usize = 19;
 const LANE_FIELDS: usize = 8;
 const STATE_NAMES: [&str; 5] = ["uo_out[7:2]", "uio_out", "uio_oe", "trig", "cycle_cnt"];
 const LANE_NAMES: [&str; LANE_FIELDS] = [
     "pc", "regs", "flags", "tx_lvl", "rx_lvl", "crc", "wd", "ts_cap",
 ];
-const STATE_FIELDS: usize = 5 + 2 * LANE_FIELDS;
+const BUF_NAMES: [&str; 3] = ["buf_cfg", "tx_buf", "rx_buf"];
+const STATE_FIELDS: usize = 5 + 2 * LANE_FIELDS + BUF_NAMES.len();
 
 pub struct Mismatch {
     pub line: usize,
@@ -65,16 +67,20 @@ pub fn replay<R: BufRead>(
                     signal: field_name(i),
                     rtl: row.state[i],
                     model,
-                    instr: [m.imem[m.lane[0].pc as usize], m.imem[m.lane[1].pc as usize]],
+                    instr: [
+                        m.imem[0][m.lane[0].pc as usize],
+                        m.imem[1][m.lane[1].pc as usize],
+                    ],
                 });
                 return Ok(CosimResult { cycles, mismatch });
             }
         }
         if row.load >= 0 {
             case = row.load;
-            m.imem = *images
+            let image = images
                 .get(case as usize)
                 .ok_or_else(|| format!("trace names missing image {case}"))?;
+            m.imem = [*image; 2];
         }
         cov.observe(&m, &row.input);
         m.tick(&row.input);
@@ -93,6 +99,9 @@ fn field_name(i: usize) -> String {
         return STATE_NAMES[i].to_string();
     }
     let k = i - STATE_NAMES.len();
+    if k >= 2 * LANE_FIELDS {
+        return BUF_NAMES[k - 2 * LANE_FIELDS].to_string();
+    }
     format!("lane{}.{}", k / LANE_FIELDS, LANE_NAMES[k % LANE_FIELDS])
 }
 
@@ -129,7 +138,29 @@ fn model_state(m: &Machine, ena: bool) -> [u64; STATE_FIELDS] {
         s[base + 7] = l.ts as u64;
         li += 1;
     }
+    let base = STATE_NAMES.len() + 2 * LANE_FIELDS;
+    s[base] = buf_cfg(&m.buf_cfg);
+    s[base + 1] = buf_state(&m.tx_buf);
+    s[base + 2] = buf_state(&m.rx_buf);
     s
+}
+
+fn buf_cfg(c: &BufCfg) -> u64 {
+    (c.filled as u64) << 13
+        | (c.clear as u64) << 12
+        | (c.rx_lane as u64) << 11
+        | (c.rx_on as u64) << 10
+        | (c.tx_lane as u64) << 9
+        | (c.tx_on as u64) << 8
+        | c.start as u64
+}
+
+fn buf_state(b: &PktBuf) -> u64 {
+    (b.open as u64) << 21
+        | (b.reading as u64) << 20
+        | (b.out.is_some() as u64) << 19
+        | (b.out_data as u64) << 11
+        | b.stored as u64
 }
 
 fn flags(l: &Lane) -> u64 {
@@ -139,8 +170,8 @@ fn flags(l: &Lane) -> u64 {
 fn uo_high(m: &Machine) -> u64 {
     m.lane[0].halted as u64
         | (m.lane[1].halted as u64) << 1
-        | (!m.rx[0].empty() as u64) << 2
-        | (!m.rx[1].empty() as u64) << 3
+        | (m.host_rx_ready(0) as u64) << 2
+        | (m.host_rx_ready(1) as u64) << 3
         | ((m.trig != 0) as u64) << 4
         | ((m.cycle >> 8) as u64 & 1) << 5
 }
@@ -197,7 +228,12 @@ fn core_in(raw: &[u64; IN_FIELDS]) -> CoreIn {
         crc_we: strobe(5).then(|| (lane(2), raw[7] as u8, raw[8] as u32)),
         edge_we: strobe(6).then(|| (lane(3), raw[9] as u8)),
         cfg_we: strobe(7).then(|| (lane(4), raw[10] as u8, raw[11] as u8)),
-        imem_we: strobe(8).then(|| (raw[12] as u8, raw[13] as u16)),
+        imem_we: (raw[4] >> 8 & 3 != 0).then(|| {
+            let copies = (raw[4] >> 8 & 3) as u8;
+            (copies, raw[12] as u8, raw[13] as u16)
+        }),
+        tx_flush: strobe(10),
+        buf_cfg: strobe(11).then(|| (raw[17] as u8, raw[18] as u8)),
         host_op: (raw[14] != 0).then_some(raw[15] as u8),
     }
 }

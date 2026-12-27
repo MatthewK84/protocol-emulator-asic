@@ -42,6 +42,9 @@ module Dbg = struct
     ; tclr1 : 'a [@bits 4]
     ; ins0 : 'a [@bits 16]
     ; ins1 : 'a [@bits 16]
+    ; buf_cfg : 'a [@bits 14]
+    ; txb : 'a [@bits 22]
+    ; rxb : 'a [@bits 22]
     }
   [@@deriving sexp_of, hardcaml]
 end

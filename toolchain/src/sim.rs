@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 use crate::isa::*;
+use crate::pktbuf::{BufIn, PktBuf};
 
 const MAX_CYCLES_HARD: u32 = 2_000_000;
 
@@ -32,7 +33,12 @@ pub struct CoreIn {
     pub crc_we: Option<(usize, u8, u32)>,
     pub edge_we: Option<(usize, u8)>,
     pub cfg_we: Option<(usize, u8, u8)>,
-    pub imem_we: Option<(u8, u16)>,
+    /// Copies to write (bit per lane), address, word.
+    pub imem_we: Option<(u8, u8, u16)>,
+    /// End of a push command: no more bytes follow.
+    pub tx_flush: bool,
+    /// Packet buffer control bits and start level.
+    pub buf_cfg: Option<(u8, u8)>,
     /// Host opcode byte as it is decoded. Observed for coverage only.
     pub host_op: Option<u8>,
 }
@@ -300,8 +306,26 @@ struct LaneOut {
     rx_push: Option<u8>,
 }
 
+/// Packet buffer settings: which lane each buffer serves, if any.
+#[derive(Clone, Copy, Default)]
+pub struct BufCfg {
+    pub tx_on: bool,
+    pub tx_lane: usize,
+    pub rx_on: bool,
+    pub rx_lane: usize,
+    pub start: u8,
+    /// Both buffers empty themselves on the next edge.
+    pub clear: bool,
+    /// The RX buffer and its FIFO were both full at some point.
+    pub filled: bool,
+}
+
 pub struct Machine {
-    pub imem: [u16; IMEM_WORDS],
+    /// One program memory per lane.
+    pub imem: [[u16; IMEM_WORDS]; 2],
+    pub buf_cfg: BufCfg,
+    pub tx_buf: PktBuf,
+    pub rx_buf: PktBuf,
     pub lane: [Lane; 2],
     pub tx: [Fifo; 2],
     pub rx: [Fifo; 2],
@@ -318,9 +342,17 @@ pub struct Machine {
 }
 
 impl Machine {
-    pub fn new(imem: [u16; IMEM_WORDS]) -> Self {
+    /// Both lanes hold the same image.
+    pub fn new(image: [u16; IMEM_WORDS]) -> Self {
+        Self::with_images([image; 2])
+    }
+
+    pub fn with_images(imem: [[u16; IMEM_WORDS]; 2]) -> Self {
         Self {
             imem,
+            buf_cfg: BufCfg::default(),
+            tx_buf: PktBuf::reset(),
+            rx_buf: PktBuf::reset(),
             lane: [Lane::reset(0), Lane::reset(128)],
             tx: [Fifo::cleared(); 2],
             rx: [Fifo::cleared(); 2],
@@ -398,7 +430,7 @@ impl Machine {
     pub fn tick(&mut self, ci: &CoreIn) {
         if !ci.rst_n {
             let imem = self.imem;
-            *self = Self::new(imem);
+            *self = Self::with_images(imem);
             return;
         }
         let step_now = (ci.ui >> 4) & 1 != 0;
@@ -430,17 +462,82 @@ impl Machine {
         (self.trig | set) & !clr & 0x0F
     }
 
+    /// True while the RX buffer, not the FIFO, feeds the host for this lane.
+    fn rx_buffered(&self, li: usize) -> bool {
+        self.buf_cfg.rx_on && self.buf_cfg.rx_lane == li
+    }
+
+    /// What the host sees waiting for it from this lane.
+    pub fn host_rx_ready(&self, li: usize) -> bool {
+        if self.rx_buffered(li) {
+            return self.rx_buf.out.is_some();
+        }
+        !self.rx[li].empty()
+    }
+
+    /// FIFOs and packet buffers move together: each side samples the other's old state.
     fn fifo_edge(&mut self, ci: &CoreIn, out: &[LaneOut; 2]) {
+        let cfg = self.buf_cfg;
+        let rx_ready = self.rx_buf.ready(cfg.rx_on, cfg.clear);
+        let rx_front = self.rx[cfg.rx_lane];
+        let tx_in = self.tx_buf_in(ci);
+        let rx_in = BufIn {
+            clear: cfg.clear,
+            enable: cfg.rx_on,
+            push: (!rx_front.empty()).then_some(rx_front.mem[0]),
+            out_ready: ci.rx_pop == Some(cfg.rx_lane),
+            ..BufIn::default()
+        };
+        self.buf_cfg_edge(ci, rx_ready, rx_front.full());
+        let from_buf = self.tx_buf.out;
         let mut li = 0usize;
         while li < 2 {
-            let push = match ci.tx_push {
-                Some((l, b)) if l == li => Some(b),
-                _ => None,
+            let push = if cfg.tx_on && cfg.tx_lane == li {
+                from_buf
+            } else {
+                ci.tx_push.filter(|p| p.0 == li).map(|p| p.1)
+            };
+            let pop = if cfg.rx_on && cfg.rx_lane == li {
+                rx_ready
+            } else {
+                ci.rx_pop == Some(li)
             };
             self.tx[li].edge(push, out[li].tx_pop);
-            self.rx[li].edge(out[li].rx_push, ci.rx_pop == Some(li));
+            self.rx[li].edge(out[li].rx_push, pop);
             li += 1;
         }
+        self.tx_buf.edge(&tx_in);
+        self.rx_buf.edge(&rx_in);
+    }
+
+    fn tx_buf_in(&self, ci: &CoreIn) -> BufIn {
+        let cfg = &self.buf_cfg;
+        BufIn {
+            clear: cfg.clear,
+            enable: cfg.tx_on,
+            start_level: cfg.start,
+            flush: ci.tx_flush,
+            push: ci.tx_push.filter(|p| p.0 == cfg.tx_lane).map(|p| p.1),
+            out_ready: !self.tx[cfg.tx_lane].full(),
+        }
+    }
+
+    fn buf_cfg_edge(&mut self, ci: &CoreIn, rx_ready: bool, rx_fifo_full: bool) {
+        let old = self.buf_cfg;
+        if let Some((ctrl, start)) = ci.buf_cfg {
+            self.buf_cfg = BufCfg {
+                tx_on: ctrl & 1 != 0,
+                tx_lane: ((ctrl >> 1) & 1) as usize,
+                rx_on: ctrl & 4 != 0,
+                rx_lane: ((ctrl >> 3) & 1) as usize,
+                start,
+                clear: true,
+                filled: false,
+            };
+            return;
+        }
+        self.buf_cfg.clear = false;
+        self.buf_cfg.filled |= old.rx_on && !rx_ready && !old.clear && rx_fifo_full;
     }
 
     fn host_edge(&mut self, ci: &CoreIn, run_en: bool) {
@@ -460,10 +557,20 @@ impl Machine {
         if let Some((l, v)) = ci.edge_we {
             self.edge_cfg[l & 1] = v;
         }
-        if let Some((addr, word)) = ci.imem_we {
+        if let Some((copies, addr, word)) = ci.imem_we {
             if !run_en && self.men {
-                self.imem[addr as usize] = word;
+                self.write_word(copies, addr, word);
             }
+        }
+    }
+
+    fn write_word(&mut self, copies: u8, addr: u8, word: u16) {
+        let at = addr as usize;
+        if copies & 1 != 0 {
+            self.imem[0][at] = word;
+        }
+        if copies & 2 != 0 {
+            self.imem[1][at] = word;
         }
     }
 
@@ -473,7 +580,7 @@ impl Machine {
             return LaneOut::default();
         }
         let env = LaneIn {
-            instr: self.imem[self.lane[li].pc as usize],
+            instr: self.imem[li][self.lane[li].pc as usize],
             pins: self.pin_in[li],
             tx: self.tx[li],
             rx: self.rx[li],

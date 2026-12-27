@@ -38,6 +38,12 @@ let emit_fifo out_dir =
   let module C = Circuit.With_interface (Pe_fifo.I) (Pe_fifo.O) in
   write "pe_fifo" (C.create_exn ~name:"pe_fifo" (Pe_fifo.create (Scope.create ()))) out_dir
 
+let emit_pktbuf out_dir =
+  let module C = Circuit.With_interface (Pe_pktbuf.I) (Pe_pktbuf.O) in
+  write "pe_pktbuf"
+    (C.create_exn ~name:"pe_pktbuf" (Pe_pktbuf.create (Scope.create ())))
+    out_dir
+
 let emit_regfile out_dir =
   let module C = Circuit.With_interface (Pe_regfile.I) (Pe_regfile.O) in
   write "pe_regfile"
@@ -163,6 +169,7 @@ let () =
   emit_edge out_dir;
   emit_trig out_dir;
   emit_fifo out_dir;
+  emit_pktbuf out_dir;
   emit_regfile out_dir;
   emit_imem out_dir;
   emit_wd out_dir;

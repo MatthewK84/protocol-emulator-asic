@@ -1,6 +1,6 @@
-; Feasibility test: a 10BASE-T receiver that keeps every byte, 6 clocks per bit.
-; It is not in programs/ because the 4-byte RX FIFO fills faster than the host can read
-; it. The test in eth_rx_10m.rs empties the FIFO at once, as a packet buffer would.
+; 10BASE-T receiver that keeps every byte, 6 clocks per bit, 10 Mbps at 60 MHz.
+; Needs the RX packet buffer: the wire fills the 4-byte FIFO faster than the host can
+; read it. RX_BURST reads the frame back.
 ;
 ; Lane 0, P0 = data from a 10BASE-T receiver. P2 = last frame good, P3 = last frame bad.
 ; RX FIFO, per frame: every byte after the SFD, FCS included, with its bits reversed

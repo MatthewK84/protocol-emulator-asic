@@ -45,7 +45,7 @@ jobs:
       - name: Verilator lint
         run: |
           set -e
-          for top in pe_alu pe_decode pe_crc pe_edge_sync pe_trig pe_fifo pe_watchdog pe_latmon pe_lane host_loader pe_core; do
+          for top in pe_alu pe_decode pe_crc pe_edge_sync pe_trig pe_fifo pe_pktbuf pe_watchdog pe_latmon pe_lane host_loader pe_core; do
             verilator --lint-only -Wall --top-module "$top" hardcaml_verilog/${top}.v $(ls hardcaml_verilog/*.v | grep -v "/${top}.v")
           done
 
