@@ -69,16 +69,14 @@ jobs:
 
       - name: Assemble GitHub Pages
         run: |
-          PDK_JSON=$(find tt_artifacts -name pdk.json -print -quit)
           GDS_FILE=$(find tt_artifacts -name '*.gds' -print -quit)
           OAS_FILE=$(find tt_artifacts -name '*.oas' -print -quit)
-          test -n "$PDK_JSON" && test -n "$GDS_FILE" && test -n "$OAS_FILE"
-          PDK=$(python3 -c 'import json, sys; d=json.load(open(sys.argv[1])); print(d.get("PDK") or d.get("pdk") or "ihp-sg13cmos5l")' "$PDK_JSON")
+          test -n "$GDS_FILE" && test -n "$OAS_FILE"
           mkdir -p gds_bundle
           cp "$GDS_FILE" gds_bundle/tinytapeout.gds
           cp "$OAS_FILE" gds_bundle/tinytapeout.oas
           cp gds_render/gds_render.png gds_bundle/gds_render.png
-          python3 scripts/build_pages.py --out _site --gds-dir gds_bundle --pdk "$PDK" --check
+          python3 scripts/build_pages.py --out _site --gds-dir gds_bundle --check
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
