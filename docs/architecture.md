@@ -256,6 +256,35 @@ After that step the IR-drop report says every shape on VPWR and VGND is connecte
 Netgen LVS reports that the circuits match uniquely. The hardened numbers are in
 [verification.md](verification.md).
 
+## Area and what limits the design
+
+The harden uses 243,244 um^2 of cells and macros, 20.3 % of the placed area. The two SRAM
+macros are 56,254 um^2 of that. Area was never the limit:
+
+- **Clock.** The slowest path runs from the SRAM output through the next-PC logic and back to
+  the SRAM address. More logic would not shorten it.
+- **Pins.** There are eight bidirectional pins, and two lanes use all of them. A third lane
+  would have none.
+- **Memory.** A flip-flop instruction store did not route, so more program space would mean
+  more macros, not more cells.
+- **Host link.** `TX_PUSH` takes 24 SCK cycles per byte. That is 192 core clocks at the
+  4-clock floor and 240 at the recommended 5.
+
+The spare area is left empty on purpose. The one addition with a measured use is a faster
+host path. A lane can send 10BASE-T at the full 10 Mbps
+([verification.md](verification.md#ethernet-transmit-at-10-mbps)), which takes one byte every
+48 clocks, and the host link is at least four times too slow for that. There are two ways to
+close the gap, and neither is built:
+
+- A packet buffer that holds a whole 1514-byte frame, loaded before the frame starts. That is
+  three more of the 256x16 macros.
+- A burst push that sends one opcode and then only data bytes. It needs 8 SCK cycles per byte,
+  so SCK phases of 3 clocks just keep up and 2 leave a margin. Both are below today's 4-clock
+  floor and would have to be verified.
+
+The transmit program is 227 words and the 10 Mbps receive monitor is 83, so one 256-word
+image cannot hold both.
+
 ## Pmod requirements
 
 The ASIC pins are digital 3.3 V on the demo board.
