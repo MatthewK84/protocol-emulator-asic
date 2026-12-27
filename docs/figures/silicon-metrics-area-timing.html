@@ -36,7 +36,7 @@
     import { byId, done, format, loadJson } from "./figure.js";
 
     const CORNERS = [["slow", "Slow, 1.08 V, 125 °C"], ["typ", "Typical, 1.20 V, 25 °C"], ["fast", "Fast, 1.32 V, -40 °C"]];
-    const NAMES = { "Multi-input combinational": "Logic gates", "Sequential": "Registers", "Timing repair buffer": "Timing buffers", "SRAM macros": "Program SRAM" };
+    const NAMES = { "Multi-input combinational": "Logic gates", "Sequential": "Registers", "Timing repair buffer": "Timing buffers", "SRAM macros": "SRAM" };
     const h = await loadJson("../harden.json");
 
     byId("sub").textContent = `After place and route. Commit ${h.commit.slice(0, 7)}, gds run ${h.run}.`;

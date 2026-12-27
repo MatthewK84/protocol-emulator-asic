@@ -29,6 +29,9 @@ module O = struct
     ; tclr1 : 'a [@bits 4]
     ; ins0 : 'a [@bits 16]
     ; ins1 : 'a [@bits 16]
+    ; buf_cfg : 'a [@bits 14]
+    ; txb : 'a [@bits 22]
+    ; rxb : 'a [@bits 22]
     }
   [@@deriving sexp_of, hardcaml]
 end
@@ -63,4 +66,7 @@ let create scope (i : _ I.t) : _ O.t =
   ; tclr1 = o.tclr1
   ; ins0 = o.ins0
   ; ins1 = o.ins1
+  ; buf_cfg = o.buf_cfg
+  ; txb = o.txb
+  ; rxb = o.rxb
   }

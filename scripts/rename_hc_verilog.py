@@ -17,6 +17,7 @@ MODULES = [
     "host_loader",
     "pe_imem",
     "pe_fifo",
+    "pe_pktbuf",
     "pe_watchdog",
     "pe_latmon",
     "pe_trig",

@@ -45,6 +45,16 @@ CFG = {
     "jtag_idcode": {"mask": 3, "tx0": -1, "tx": "0401", "run": 2500, "stim": 6},
     "eth_10baset": {"mask": 3, "tx0": -1, "tx": "02015aff", "run": 6000, "stim": 6},
     "eth_10baset_rx": {"mask": 1, "tx0": -1, "run": 2000, "stim": 5},
+    # Transmit buffer on, start level out of reach: the end of the burst starts the frame.
+    "eth_tx_10m": {
+        "mask": 1, "tx0": -1, "run": 5000, "stim": 7, "crc32": 1,
+        "bufctl": 1, "bufstart": 255, "txlen": 64,
+    },
+    # Receive buffer on: 1,600 bytes overfill it, then the host reads some back.
+    "eth_rx_10m": {
+        "mask": 1, "tx0": -1, "run": 78500, "stim": 8, "crc32": 2,
+        "bufctl": 4, "wirelen": 1600, "rxlen": 24,
+    },
     "wire_frame": {"mask": 3, "tx0": -1, "run": 25000, "stim": 4, "crc8": 1},
     "wire_frame_tx": {"mask": 1, "tx0": -1, "run": 9000, "stim": 0, "crc8": 1},
 }
@@ -80,6 +90,7 @@ RTL_FILES = (
     "project.v",
     "pe_sync2.v",
     "pe_fifo.v",
+    "pe_pktbuf.v",
     "pe_watchdog.v",
     "pe_alu.v",
     "pe_crc.v",
@@ -132,6 +143,12 @@ def run_one(vvp: Path, name: str, seed: int, inject: bool) -> tuple[int, str]:
         f"+CRC8={cfg.get('crc8', 0)}",
         f"+STIM={cfg['stim']}",
         f"+SPIMODE={cfg.get('spi', 0)}",
+        f"+CRC32={cfg.get('crc32', 0)}",
+        f"+BUFCTL={cfg.get('bufctl', -1)}",
+        f"+BUFSTART={cfg.get('bufstart', 0)}",
+        f"+TXLEN={cfg.get('txlen', 0)}",
+        f"+RXLEN={cfg.get('rxlen', 0)}",
+        f"+WIRELEN={cfg.get('wirelen', 0)}",
         f"+INJECT={1 if inject else 0}",
         "+INJECT_CYCLE=40",
     ]

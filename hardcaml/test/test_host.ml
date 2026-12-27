@@ -56,6 +56,8 @@ let i : _ Host_loader.I.t = Cyclesim.inputs sim in
   i.fault_byte := Bits.of_int ~width:8 0x02;
   i.ts0 := Bits.of_int ~width:16 0x1234;
   i.ts1 := Bits.of_int ~width:16 0xABCD;
+  i.tx_level := Bits.of_int ~width:11 0x534;
+  i.rx_level := Bits.of_int ~width:12 0x856;
   idle i;
   cycle sim;
   i.rst_n := Bits.vdd;
@@ -80,7 +82,9 @@ let sim = Sim.create (Host_loader.create (Scope.create ())) in
     [ Pe_host.h_nop; Pe_host.h_id; Pe_host.h_wr_imem; Pe_host.h_rd_imem
     ; Pe_host.h_wr_cfg; Pe_host.h_rd_stat; Pe_host.h_tx_push; Pe_host.h_rx_pop
     ; Pe_host.h_start; Pe_host.h_halt; Pe_host.h_eng_rst; Pe_host.h_rd_ts
-    ; Pe_host.h_wr_crc; Pe_host.h_wr_edge; Pe_host.h_rd_fault; 0x7F ];
+    ; Pe_host.h_wr_crc; Pe_host.h_wr_edge; Pe_host.h_rd_fault; Pe_host.h_tx_burst
+    ; Pe_host.h_rx_burst; Pe_host.h_buf_cfg; Pe_host.h_rd_level; Pe_host.h_wr_imem_lane
+    ; Pe_host.h_rd_imem_lane; 0x7F ];
   [%expect
     {|
     cmd=00 resp=00
@@ -98,5 +102,11 @@ let sim = Sim.create (Host_loader.create (Scope.create ())) in
     cmd=0c resp=00
     cmd=0d resp=00
     cmd=0e resp=02
+    cmd=0f resp=00
+    cmd=10 resp=00
+    cmd=11 resp=00
+    cmd=12 resp=00
+    cmd=13 resp=00
+    cmd=14 resp=00
     cmd=7f resp=00
     |}]

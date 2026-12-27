@@ -45,6 +45,7 @@ SRC_CORE_DEPS = [
     "pe_regfile.v",
     "pe_watchdog.v",
     "pe_fifo.v",
+    "pe_pktbuf.v",
     "pe_trig.v",
     "pe_latmon.v",
     "pe_imem.v",
@@ -73,6 +74,7 @@ MODULES = [
     ModuleSpec("pe_trig", "seq", ["pe_trig.v"], 8, 8),
     ModuleSpec("pe_watchdog", "seq", ["pe_watchdog.v"], 8, 8, rewrite_gate="watchdog"),
     ModuleSpec("pe_fifo", "seq", ["pe_fifo.v"], 8, 12),
+    ModuleSpec("pe_pktbuf", "seq", ["pe_pktbuf.v"], 0, 0, correspondence=True, needs_sram=True),
     ModuleSpec("pe_edge_sync", "seq", ["pe_edge_sync.v"], 8, 12),
     ModuleSpec("pe_regfile", "seq", ["pe_regfile.v"], 8, 8),
     ModuleSpec("pe_lane", "seq", SRC_LANE_DEPS, 0, 0, correspondence=True, rewrite_gate="lane"),
@@ -94,8 +96,9 @@ class Mutation:
 MUTATIONS = [
     Mutation("pe_alu", "pe_alu.v", "3'd2: result = a & y;", "3'd2: result = a | y;"),
     Mutation("pe_lane", "pe_lane.v", "jmp_pin <= f_imm8[1:0];", "jmp_pin <= f_imm8[2:1];"),
-    Mutation("host_loader", "host_loader.v", "imem_we    <= 1'b1;", "imem_we    <= 1'b0;"),
-    Mutation("pe_core", "pe_imem.v", "addr1 = host_sel ? waddr : raddr1;", "addr1 = raddr1;"),
+    Mutation("host_loader", "host_loader.v", "imem_we    <= 2'b11;", "imem_we    <= 2'b01;"),
+    Mutation("pe_core", "pe_imem.v", "addr1 = host_sel ? ((we != 2'd0) ? waddr : raddr_h) : raddr1;", "addr1 = raddr1;"),
+    Mutation("pe_pktbuf", "pe_pktbuf.v", "wr_ptr[0] ? 16'hFF00 : 16'h00FF", "wr_ptr[0] ? 16'h00FF : 16'hFF00"),
 ]
 
 

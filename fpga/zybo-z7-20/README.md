@@ -1,6 +1,6 @@
 # Zybo Z7-20 loopback build
 
-Runs the unmodified chip RTL on a Digilent Zybo Z7-20 (`xc7z020clg400-1`). The two
+Runs the unmodified chip RTL on a Digilent Zybo Z7-20 (`xc7z020clg400-1`). The eight
 SRAM macros become block RAM and nothing else in `src/` changes. After power-up
 the board loads six programs over the host SPI port, reads every word back, runs
 them through jumper wires, and shows the verdict on an LED.

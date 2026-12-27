@@ -17,7 +17,8 @@ triggers replace ad-hoc GPIO handshakes between those programs.
 ![Dual-Engine Pin CPU v2 architecture](images/architecture-block-diagram.png)
 
 Each lane contains a register file, ALU, watchdog, CRC engine, edge-sync helper,
-and TX/RX FIFOs of depth 4.
+and TX/RX FIFOs of depth 4. Two 1,536-byte packet buffers, one for each direction, can each
+sit in front of one lane's FIFO ([below](#packet-buffers)).
 
 Lane 0 resets to PC 0. Lane 1 resets to PC 128.
 
@@ -117,6 +118,7 @@ of the SRAM within one phase. An unsynchronized host should allow 5, which is
 | 0x01 | ID | returns `D2 C2` |
 | 0x02 | WR_IMEM | addr, data_hi, data_lo |
 | 0x03 | RD_IMEM | addr, then two data bytes |
+| 0x05 | RD_STAT | returns the status byte |
 | 0x06 | TX_PUSH | lane, byte |
 | 0x07 | RX_POP | lane, then one data byte |
 | 0x08 | START | lane mask |
@@ -125,6 +127,15 @@ of the SRAM within one phase. An unsynchronized host should allow 5, which is
 | 0x0C | WR_CRC | lane, field, 4 data bytes |
 | 0x0D | WR_EDGE | lane, config byte |
 | 0x0E | RD_FAULT | returns fault sticky bits |
+| 0x0F | TX_BURST | lane, then any number of TX bytes until CS_N rises |
+| 0x10 | RX_BURST | lane, then one RX byte per byte clocked, until CS_N rises |
+| 0x11 | BUF_CFG | control, start level; empties both packet buffers |
+| 0x12 | RD_LEVEL | 0 for TX or 1 for RX, then two data bytes: `[15]` overflow, `[10:0]` bytes waiting |
+| 0x13 | WR_IMEM_LANE | lane, addr, data_hi, data_lo |
+| 0x14 | RD_IMEM_LANE | lane, addr, then two data bytes |
+
+`WR_IMEM` writes the same word for both lanes, and `RD_IMEM` reads lane 0's copy.
+`RX_BURST` returns zero when nothing is waiting, so read the level first.
 
 Reload after power-down:
 
@@ -139,6 +150,31 @@ Reload after power-down:
 CMOS5L flops do not power up at 0, so every state element is reset by `rst_n`.
 Deselecting the tile removes power and loses IMEM contents, which is why the
 reload sequence is mandatory.
+
+## Packet buffers
+
+Ethernet at 10 Mbps moves a byte every 48 clocks. The host needs 64 to deliver one, even in a
+burst at the 4-clock SPI floor. A buffer that fills before the frame starts closes that gap.
+
+There are two, one for TX and one for RX. Each is three SRAM macros and one output register,
+1,537 bytes in total. That is enough for the longest standard frame, 1,514 bytes, plus the
+two length bytes the transmit program reads. `BUF_CFG` puts each buffer in front of either
+lane's 4-byte FIFO, or leaves it out. A lane program does not change: it still uses `PULL`
+and `PUSH`.
+
+| `BUF_CFG` control bit | Meaning |
+| --- | --- |
+| 0 | TX buffer on |
+| 1 | TX buffer feeds lane 1 instead of lane 0 |
+| 2 | RX buffer on |
+| 3 | RX buffer takes from lane 1 instead of lane 0 |
+
+The start level is in steps of 8 bytes. The TX buffer holds everything back until that many
+bytes are in, or until the burst ends, and then runs until it is empty. A long frame needs a
+start level of 48, which is 384 bytes: the host then stays ahead of the wire to the last byte.
+
+A byte sent to a full TX buffer is lost and sets the host fault bit. When the RX buffer is
+full, the overflow bit in `RD_LEVEL` is set and stays set until the next `BUF_CFG`.
 
 ## Clock
 
@@ -210,8 +246,8 @@ The flip-flop 256x16 memory did not route in the 8x4 tile. The instruction
 memory is therefore two `RM_IHPSG13_1P_256x16_c2_bm_bist` macros, one per lane.
 The Tiny Tapeout SRAM example gives the macro size as 236.8 x 118.78 um. Two
 macros placed side by side fit in the 8x4 allocation and leave the rest of the
-tile for logic and routing. Host writes are mirrored into both macros. Host
-reads come from the lane-0 macro while `HOST_RUN` is low.
+tile for logic and routing. The host can write both at once or give each lane
+its own program. Host reads work while `HOST_RUN` is low.
 
 Each macro is single-port and synchronous. Lane fetch presents the next PC,
 and the registered macro output is the instruction for the PC that becomes
@@ -248,24 +284,14 @@ macros are 56,254 um^2 of that. Area was never the limit:
   would have none.
 - **Memory.** A flip-flop instruction store did not route, so more program space would mean
   more macros, not more cells.
-- **Host link.** `TX_PUSH` takes 24 SCK cycles per byte. That is 192 core clocks at the
-  4-clock floor and 240 at the recommended 5.
+- **Host link.** A burst takes 8 SCK cycles per byte. That is 64 core clocks at the 4-clock
+  floor and 80 at the recommended 5.
 
-About four fifths of the area is spare. The contest favors designs that make the most of it,
-so that space is a weakness of this version, not a feature. The addition with the clearest
-measured use is a faster host path. A lane can send 10BASE-T at the full 10 Mbps
-([verification.md](verification.md#ethernet-transmit-at-10-mbps)), which takes one byte every
-48 clocks, and the host link is at least four times too slow for that. There are two ways to
-close the gap, and neither is built:
-
-- A packet buffer that holds a whole 1514-byte frame, loaded before the frame starts. That is
-  three more of the 256x16 macros.
-- A burst push that sends one opcode and then only data bytes. It needs 8 SCK cycles per byte,
-  so SCK phases of 3 clocks just keep up and 2 leave a margin. Both are below today's 4-clock
-  floor and would have to be verified.
-
-The transmit program is 227 words and the 10 Mbps receive monitor is 83, so one 256-word
-image cannot hold both.
+The first version of the chip used about a fifth of its area. Six more macros, the
+[packet buffers](#packet-buffers), went into the free space because they had the clearest
+measured use: a lane could already send 10BASE-T at the full 10 Mbps, but the host could not
+feed it. A faster host link alone would have meant SCK phases below the 4-clock floor. More
+lanes would have had no pins, and deeper register FIFOs would have cost far more area per byte.
 
 ## Pmod requirements
 

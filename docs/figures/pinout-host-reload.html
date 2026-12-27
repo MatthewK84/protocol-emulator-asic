@@ -39,7 +39,7 @@
 
     const INPUTS = [["HOST_SCK", "serial clock"], ["HOST_CS_N", "chip select, low"], ["HOST_MOSI", "data in"], ["HOST_RUN", "high to run"], ["HOST_STEP", "one clock per edge"], ["EXT_TRIG", "sets trigger 0"], ["SPARE_IN0", "not used"], ["SPARE_IN1", "not used"]];
     const OUTPUTS = [["HOST_MISO", "data out"], ["HOST_READY", "loader idle"], ["L0_HALTED", "lane 0 stopped"], ["L1_HALTED", "lane 1 stopped"], ["L0_RX_READY", "lane 0 has data"], ["L1_RX_READY", "lane 1 has data"], ["TRIG_ANY", "a trigger is high"], ["HEARTBEAT", "toggles with the clock"]];
-    const STEPS = [["1  Reset", "Select the tile, pulse rst_n, keep HOST_RUN low."], ["2  Check", "Read the ID. It must be 0xD2C2."], ["3  Load", "Write all 256 program words."], ["4  Set up", "Write CRC and edge settings if the program uses them."], ["5  Queue", "Push the first bytes to send."], ["6  Run", "ENG_RST, START, then raise HOST_RUN."]];
+    const STEPS = [["1  Reset", "Select the tile, pulse rst_n, keep HOST_RUN low."], ["2  Check", "Read the ID. It must be 0xD2C2."], ["3  Load", "Write all 256 words, one program for both lanes or one each."], ["4  Set up", "Write CRC and edge settings if the program uses them."], ["5  Queue", "Push the first bytes, or a whole frame in a burst."], ["6  Run", "ENG_RST, START, then raise HOST_RUN."]];
 
     const pin = (side, bus, mark) => ([name, note], i) => `<div class="pin ${side}" style="--mark:var(${mark})"><span class="id">${bus}[${i}]</span><strong>${name}</strong><span>${note}</span></div>`;
     byId("in").innerHTML = INPUTS.map(pin("left", "ui", "--border-strong")).join("");

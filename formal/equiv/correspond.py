@@ -11,9 +11,10 @@ Two things need care:
 
 * Power-up. A separate three-valued simulation shows that one clock of reset puts
   every register in a known state, whatever it held before. The proof starts there.
-* The instruction memory. It is cut out of both sides. Both get the same arbitrary
-  read data, and every write and read request must match. Memories that start with
-  the same contents then stay the same and return the same data.
+* The memories. They are cut out of both sides, one byte column at a time. Both get
+  the same arbitrary read data, and every write and read request must match. Memories
+  that start with the same contents then stay the same and return the same data. The
+  columns pair up in name order. A wrong pairing can only make the proof fail.
 """
 
 from __future__ import annotations
@@ -21,13 +22,13 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 ABC_SCRIPT: str = "scorr -F 2; write_aiger swept.aig; pdr -T 120"
 TIMEOUT_S: int = 300
-WORD: int = 16
+BYTE: int = 8
 ADDR: int = 8
 UNKNOWN: int = 2
 
@@ -37,11 +38,11 @@ class ToolError(RuntimeError):
 
 
 @dataclass
-class Memory:
-    """One cut-out memory: port names of each request, one read port per entry."""
+class Column:
+    """One byte column of a cut-out memory: the port names of its two requests."""
 
     write: tuple[str, str, str]
-    reads: list[tuple[str, str, str]] = field(default_factory=list)
+    read: tuple[str, str, str]
 
 
 def yosys(script: Path, body: str) -> None:
@@ -67,34 +68,39 @@ def add_port(module: dict[str, Any], name: str, direction: str, bits: list[Any])
     return name
 
 
-def cut_one(module: dict[str, Any], name: str, prefix: str) -> Memory:
+def cut_one(module: dict[str, Any], name: str, prefix: str) -> list[Column]:
     cell: dict[str, Any] = module["cells"].pop(name)
     params: dict[str, str] = cell["parameters"]
     nets: dict[str, list[Any]] = cell["connections"]
-    if int(params["WR_PORTS"], 2) != 1 or "0" in params["RD_CLK_ENABLE"]:
-        raise ToolError(f"memory {name}: expected one write port and clocked reads")
-    if len(nets["WR_DATA"]) != WORD or len(set(map(str, nets["WR_EN"]))) != 1:
-        raise ToolError(f"memory {name}: expected whole {WORD}-bit writes")
-    memory = Memory(
-        (
-            add_port(module, f"{prefix}_we", "output", nets["WR_EN"][:1]),
-            add_port(module, f"{prefix}_wa", "output", nets["WR_ADDR"]),
-            add_port(module, f"{prefix}_wd", "output", nets["WR_DATA"]),
-        )
-    )
-    for port in range(int(params["RD_PORTS"], 2)):
-        tag: str = f"{prefix}_r{port}"
-        memory.reads.append(
-            (
-                add_port(module, f"{tag}e", "output", nets["RD_EN"][port : port + 1]),
-                add_port(module, f"{tag}a", "output", nets["RD_ADDR"][ADDR * port : ADDR * (port + 1)]),
-                add_port(module, f"{tag}d", "input", nets["RD_DATA"][WORD * port : WORD * (port + 1)]),
+    ports: tuple[int, int] = (int(params["WR_PORTS"], 2), int(params["RD_PORTS"], 2))
+    if ports != (1, 1) or "0" in params["RD_CLK_ENABLE"]:
+        raise ToolError(f"memory {name}: expected one write port and one clocked read port")
+    if len(nets["WR_ADDR"]) != ADDR or len(nets["WR_DATA"]) % BYTE != 0:
+        raise ToolError(f"memory {name}: expected 256 words of whole bytes")
+    columns: list[Column] = []
+    for low in range(0, len(nets["WR_DATA"]), BYTE):
+        lane = slice(low, low + BYTE)
+        if len(set(map(str, nets["WR_EN"][lane]))) != 1:
+            raise ToolError(f"memory {name}: expected whole-byte writes")
+        tag: str = f"{prefix}_b{low // BYTE}"
+        columns.append(
+            Column(
+                (
+                    add_port(module, f"{tag}_we", "output", nets["WR_EN"][low : low + 1]),
+                    add_port(module, f"{tag}_wa", "output", nets["WR_ADDR"]),
+                    add_port(module, f"{tag}_wd", "output", nets["WR_DATA"][lane]),
+                ),
+                (
+                    add_port(module, f"{tag}_re", "output", nets["RD_EN"]),
+                    add_port(module, f"{tag}_ra", "output", nets["RD_ADDR"]),
+                    add_port(module, f"{tag}_rd", "input", nets["RD_DATA"][lane]),
+                ),
             )
         )
-    return memory
+    return columns
 
 
-def cut_memories(design: dict[str, Any], name: str) -> list[Memory]:
+def cut_memories(design: dict[str, Any], name: str) -> list[Column]:
     """Turn each writable memory into ports. ROMs stay: they are plain logic."""
     module: dict[str, Any] = design["modules"][name]
     found: list[str] = [
@@ -102,7 +108,7 @@ def cut_memories(design: dict[str, Any], name: str) -> list[Memory]:
         for cell, body in module["cells"].items()
         if body["type"] == "$mem_v2" and int(body["parameters"]["WR_PORTS"], 2) > 0
     ]
-    return [cut_one(module, cell, f"mem{i}") for i, cell in enumerate(sorted(found))]
+    return [column for i, cell in enumerate(sorted(found)) for column in cut_one(module, cell, f"mem{i}")]
 
 
 def widths(design: dict[str, Any], name: str, direction: str) -> dict[str, int]:
@@ -114,23 +120,19 @@ def widths(design: dict[str, Any], name: str, direction: str) -> dict[str, int]:
     }
 
 
-def request_checks(gold: list[Memory], gate: list[Memory]) -> tuple[list[str], list[tuple[str, str]]]:
-    """Compare every gold macro with the one gate memory, read port by read port."""
+def request_checks(gold: list[Column], gate: list[Column]) -> tuple[list[str], list[tuple[str, str]]]:
+    """Every request of a gold column must match its gate column on every clock."""
+    if len(gold) != len(gate):
+        raise ToolError(f"memories do not line up: {len(gold)} gold and {len(gate)} gate byte columns")
     checks: list[str] = []
-    pairs: list[tuple[str, str]] = []
-    if not gold and not gate:
-        return checks, pairs
-    gold_reads: list[tuple[str, str, str]] = [read for memory in gold for read in memory.reads]
-    if len(gate) != 1 or len(gold_reads) != len(gate[0].reads):
-        raise ToolError("memories do not line up: expected one gate memory with a read port per macro")
-    we, wa, wd = (f"b_{port}" for port in gate[0].write)
-    for memory in gold:
-        g_we, g_wa, g_wd = (f"a_{port}" for port in memory.write)
+    for left, right in zip(gold, gate):
+        g_we, g_wa, g_wd = (f"a_{port}" for port in left.write)
+        we, wa, wd = (f"b_{port}" for port in right.write)
         checks += [f"{g_we} != {we}", f"{we} && ({g_wa} != {wa} || {g_wd} != {wd})"]
-    for (g_en, g_addr, g_data), (en, addr, data) in zip(gold_reads, gate[0].reads):
-        checks += [f"a_{g_en} != b_{en}", f"b_{en} && a_{g_addr} != b_{addr}"]
-        pairs.append((g_data, data))
-    return checks, pairs
+        g_re, g_ra = (f"a_{port}" for port in left.read[:2])
+        re_, ra = (f"b_{port}" for port in right.read[:2])
+        checks += [f"{g_re} != {re_}", f"{re_} && {g_ra} != {ra}"]
+    return checks, [(left.read[2], right.read[2]) for left, right in zip(gold, gate)]
 
 
 def instance(name: str, prefix: str, inputs: dict[str, int], outputs: list[str], data: dict[str, str]) -> str:
@@ -142,8 +144,8 @@ def instance(name: str, prefix: str, inputs: dict[str, int], outputs: list[str],
 
 def wrapper(gold: dict[str, Any], gate: dict[str, Any]) -> str:
     """Both designs on the same inputs, held in reset for the first clock."""
-    mem_gold: list[Memory] = cut_memories(gold, "gold")
-    mem_gate: list[Memory] = cut_memories(gate, "gate")
+    mem_gold: list[Column] = cut_memories(gold, "gold")
+    mem_gate: list[Column] = cut_memories(gate, "gate")
     inputs: dict[str, int] = widths(gold, "gold", "input")
     outputs: dict[str, int] = widths(gold, "gold", "output")
     if inputs != widths(gate, "gate", "input") or outputs != widths(gate, "gate", "output"):
@@ -151,7 +153,7 @@ def wrapper(gold: dict[str, Any], gate: dict[str, Any]) -> str:
     checks, pairs = request_checks(mem_gold, mem_gate)
     text: str = "module top (\n"
     text += "".join(f"  input wire [{width - 1}:0] {port},\n" for port, width in inputs.items())
-    text += "".join(f"  input wire [{WORD - 1}:0] rdata{i},\n" for i in range(len(pairs)))
+    text += "".join(f"  input wire [{BYTE - 1}:0] rdata{i},\n" for i in range(len(pairs)))
     text += "  output wire bad\n);\n  reg started = 1'b0;\n  always @(posedge clk) started <= 1'b1;\n"
     for prefix, design, name in (("a", gold, "gold"), ("b", gate, "gate")):
         body: dict[str, Any] = design["modules"][name]["ports"]

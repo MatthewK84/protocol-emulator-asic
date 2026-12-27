@@ -15,6 +15,12 @@ let h_rd_ts = 0x0B
 let h_wr_crc = 0x0C
 let h_wr_edge = 0x0D
 let h_rd_fault = 0x0E
+let h_tx_burst = 0x0F
+let h_rx_burst = 0x10
+let h_buf_cfg = 0x11
+let h_rd_level = 0x12
+let h_wr_imem_lane = 0x13
+let h_rd_imem_lane = 0x14
 
 let id_magic = 0xD2C2
 
@@ -34,3 +40,9 @@ let legal_cmd cmd =
   || cmd = h_wr_crc
   || cmd = h_wr_edge
   || cmd = h_rd_fault
+  || cmd = h_tx_burst
+  || cmd = h_rx_burst
+  || cmd = h_buf_cfg
+  || cmd = h_rd_level
+  || cmd = h_wr_imem_lane
+  || cmd = h_rd_imem_lane

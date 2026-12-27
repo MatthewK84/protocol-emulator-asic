@@ -36,7 +36,7 @@
       { key: "fifo", x: 6, y: 226 }, { key: "host", x: 92, y: 296 }, { key: "sram", x: 74, y: 388 },
     ];
     const DETAIL = {
-      lane0: "pins uio[3:0]", lane1: "pins uio[7:4]", crc: "one per lane", fifo: "four, 4 bytes each",
+      lane0: "pins uio[3:0]", lane1: "pins uio[7:4]", crc: "one per lane", fifo: "6 of the 8 memories",
       host: "loader, triggers, status", sram: "2 x 256 x 16 bit", other: "clock tree, tie, antenna",
     };
 
@@ -55,7 +55,7 @@
       const master = plan.masters[raw[i + 2]];
       const block = plan.blocks[raw[i + 3]].key;
       context.fillStyle = token(`--block-${block}`);
-      context.globalAlpha = block === "sram" ? 0.42 : 0.95;
+      context.globalAlpha = master.w > 100 ? 0.42 : 0.95;
       context.fillRect(raw[i] / 100 * scale, 894 - (raw[i + 1] / 100 + master.h) * scale, master.w * scale - 0.6, master.h * scale - 0.8);
     }
     context.globalAlpha = 1;

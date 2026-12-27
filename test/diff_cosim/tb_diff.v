@@ -21,6 +21,13 @@ module tb_diff;
   integer tx_i;
   reg [63:0] txw;
   integer crc8;
+  integer crc32;      // 1 = CRC-32 for a sender, 2 = for a receiver
+  integer bufctl;     // BUF_CFG control bits, or -1 for no packet buffer
+  integer bufstart;
+  integer txlen;      // frame bytes to send through the TX buffer
+  integer rxlen;      // bytes to read back from the RX buffer
+  integer wirelen;    // frame bytes played on lane 0 P0
+  integer wire_t;
   integer stim;
   integer spi_mode;
   integer trace_fd;
@@ -194,6 +201,72 @@ module tb_diff;
     end
   endtask
 
+  task host_wr_crc_word;
+    input [7:0]  field;
+    input [31:0] word;
+    begin
+      host_begin;
+      xfer_byte(8'h0C);
+      xfer_byte(8'h00);
+      xfer_byte(field);
+      xfer_byte(word[31:24]);
+      xfer_byte(word[23:16]);
+      xfer_byte(word[15:8]);
+      xfer_byte(word[7:0]);
+      host_end;
+    end
+  endtask
+
+  function [7:0] frame_byte;
+    input integer n;
+    frame_byte = n * 167 + (n >> 8);
+  endfunction
+
+  // One frame for eth_tx_10m.s in a single burst: length bytes, then the frame.
+  task host_tx_frame;
+    input integer n;
+    integer bn;
+    begin
+      host_begin;
+      xfer_byte(8'h0F);
+      xfer_byte(8'h00);
+      xfer_byte(n[7:0]);
+      xfer_byte((n + 255) >> 8);
+      for (bn = 0; bn < n; bn = bn + 1) xfer_byte(frame_byte(bn));
+      host_end;
+    end
+  endtask
+
+  task host_rx_burst;
+    input integer n;
+    integer bn;
+    begin
+      host_begin;
+      xfer_byte(8'h12);
+      xfer_byte(8'h01);
+      xfer_byte(8'h00);
+      xfer_byte(8'h00);
+      host_end;
+      host_begin;
+      xfer_byte(8'h10);
+      xfer_byte(8'h00);
+      for (bn = 0; bn < n; bn = bn + 1) xfer_byte(8'h00);
+      host_end;
+    end
+  endtask
+
+  // Manchester level on the wire at clock t: preamble, SFD, then the frame.
+  function wire_level;
+    input integer t;
+    integer nbit;
+    reg [7:0] cur;
+    begin
+      nbit = t / 6;
+      cur = (nbit < 56) ? 8'h55 : (nbit < 64) ? 8'hD5 : frame_byte(nbit / 8 - 8);
+      wire_level = cur[nbit % 8] ^ ((t % 6) < 3);
+    end
+  endfunction
+
   task apply_stim;
     begin
       if (stim == 1) begin
@@ -237,6 +310,12 @@ module tb_diff;
       end else if (stim == 6) begin
         // Lane 0 pins drive lane 1; lane 1 P3 drives lane 0 P3.
         uio_in = {g_uio[3:0] & g_oe[3:0], g_uio[7] & g_oe[7], 3'b000};
+      end else if (stim == 7) begin
+        // Every pin reads back what it drives.
+        uio_in = g_uio & g_oe;
+      end else if (stim == 8 && ui_in[3]) begin
+        uio_in = {7'd0, (wire_t < 48 * (wirelen + 8)) && wire_level(wire_t)};
+        wire_t = wire_t + 1;
       end
     end
   endtask
@@ -269,6 +348,13 @@ module tb_diff;
     txn = 0;
     txw = 64'd0;
     crc8 = 0;
+    crc32 = 0;
+    bufctl = -1;
+    bufstart = 0;
+    txlen = 0;
+    rxlen = 0;
+    wirelen = 0;
+    wire_t = 0;
     stim = 0;
     spi_mode = 0;
     trace_fd = 0;
@@ -296,6 +382,12 @@ module tb_diff;
     if (!$value$plusargs("TXW=%h", txw)) txw = 64'd0;
     if (!$value$plusargs("CRC8=%d", crc8)) crc8 = 0;
     if (!$value$plusargs("STIM=%d", stim)) stim = 0;
+    if (!$value$plusargs("CRC32=%d", crc32)) crc32 = 0;
+    if (!$value$plusargs("BUFCTL=%d", bufctl)) bufctl = -1;
+    if (!$value$plusargs("BUFSTART=%d", bufstart)) bufstart = 0;
+    if (!$value$plusargs("TXLEN=%d", txlen)) txlen = 0;
+    if (!$value$plusargs("RXLEN=%d", rxlen)) rxlen = 0;
+    if (!$value$plusargs("WIRELEN=%d", wirelen)) wirelen = 0;
     if (!$value$plusargs("SPIMODE=%d", spi_mode)) spi_mode = 0;
     if (trace_path != "") trace_fd = $fopen(trace_path, "w");
     load_hex;
@@ -317,6 +409,19 @@ module tb_diff;
       host_wr_crc8(8'h00);
       host_wr_crc8(8'h01);
     end
+    if (crc32 != 0) begin
+      host_wr_crc_word(8'h00, 32'hEDB88320);
+      host_wr_crc_word(8'h01, 32'hFFFFFFFF);
+      host_wr_crc_word(8'h02, (crc32 == 1) ? 32'hFFFFFFFF : 32'hDEBB20E3);
+      host_wr_crc_word(8'h03, 32'h00000060);
+    end
+    if (bufctl >= 0) begin
+      host_begin;
+      xfer_byte(8'h11);
+      xfer_byte(bufctl[7:0]);
+      xfer_byte(bufstart[7:0]);
+      host_end;
+    end
     if (tx0 >= 0) host_tx_push(8'h00, tx0[7:0]);
     // Lane 0 bytes, first byte in the top bits. The FIFO holds four; the rest follow
     // while the program runs.
@@ -331,6 +436,7 @@ module tb_diff;
       settle(16);
       set_ui_bit(5, 1);
     end
+    if (txlen > 0) host_tx_frame(txlen);
     uart_phase = 0;
     uart_left = 12;
     for (run_i = 0; run_i < run_cycles; run_i = run_i + 1) begin
@@ -358,6 +464,7 @@ module tb_diff;
       end
       if (stim == 5 && run_i == 40) set_ui_bit(5, 0);
     end
+    if (rxlen > 0) host_rx_burst(rxlen);
     if (trace_fd != 0) $fclose(trace_fd);
     $display("PASS program=%0s cycles=%0d seed=%0d", prog_name, cycle, seed);
     $finish;

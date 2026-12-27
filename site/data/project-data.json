@@ -43,6 +43,11 @@
       "role": "Depth-4, 8-bit FIFO. Overflow and underflow are ignored."
     },
     {
+      "file": "src/pe_pktbuf.v",
+      "lines": 192,
+      "role": "Packet buffer: a 1,536-byte queue in three SRAM macros, with an optional start level."
+    },
+    {
       "file": "src/pe_watchdog.v",
       "lines": 56,
       "role": "16-bit stall bound. Arms only after load. Zero means 65536 cycles."
@@ -69,8 +74,8 @@
     },
     {
       "file": "src/pe_imem.v",
-      "lines": 90,
-      "role": "Two 256x16 SRAM macros. The next PC drives the address pins directly."
+      "lines": 92,
+      "role": "Two 256x16 SRAM macros, one program per lane. The next PC drives the address pins directly."
     },
     {
       "file": "src/pe_decode.v",
@@ -99,13 +104,13 @@
     },
     {
       "file": "src/host_loader.v",
-      "lines": 336,
+      "lines": 420,
       "role": "Mode-0 MSB-first SPI host loader. Illegal opcodes set sticky fault."
     },
     {
       "file": "src/pe_core.v",
-      "lines": 282,
-      "role": "Program memory, host loader, trigger bus, FIFOs, cycle counter, two lanes."
+      "lines": 354,
+      "role": "Program memory, host loader, trigger bus, FIFOs, packet buffers, cycle counter, two lanes."
     }
   ],
   "pins": [
@@ -694,6 +699,42 @@
       "name": "RD_FAULT",
       "payload": "returns fault sticky bits",
       "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0xF",
+      "name": "TX_BURST",
+      "payload": "lane, then TX bytes until CS_N rises",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x10",
+      "name": "RX_BURST",
+      "payload": "lane, then one RX byte per byte clocked",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x11",
+      "name": "BUF_CFG",
+      "payload": "control, start level; empties both packet buffers",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x12",
+      "name": "RD_LEVEL",
+      "payload": "0 for TX or 1 for RX, then two data bytes",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x13",
+      "name": "WR_IMEM_LANE",
+      "payload": "lane, addr, data_hi, data_lo",
+      "source": "src/pe_host.vh"
+    },
+    {
+      "opcode": "0x14",
+      "name": "RD_IMEM_LANE",
+      "payload": "lane, addr, then two data bytes",
+      "source": "src/pe_host.vh"
     }
   ],
   "programs": [
@@ -756,6 +797,18 @@
       "lines": 107,
       "purpose": "10BASE-T frame check and length at 10 Mbps, receive only",
       "source": "; 10BASE-T receive monitor: 6 clocks per bit, 10 Mbps at 60 MHz.\n; Lane 0, P0 = data from a 10BASE-T receiver. Never wire this pin to an RJ45.\n; Every frame is checked against its FCS as it arrives. RX FIFO, per frame:\n;   0 good or 1 bad, then the length after the SFD, FCS included: low, high.\n; P2 = last frame good, P3 = last frame bad.\n; The frame bytes are not reported: one takes 48 clocks on the wire and more than\n; five times that over the host SPI link. Lane 1 is free for another program.\n; Host: WR_CRC with CRC-32 for a receiver (docs/framing-latency.md).\n\n.org 0\n    cfg 1, 0            ; JPIN looks at P0\n    oe p2, 1\n    oe p3, 1\nlisten:\n    ldi x, 0\n    ldi y, 0\n    ldi wdh, 0\n    ldi wdl, 0\nquiet:\n    wait edge p0\n    jtmo quiet\n    ldi wdl, 8          ; give up before the 250 ns end-of-frame level drops\n    delay 2\n; Preamble bits have one edge each, in the middle, so any edge finds the phase.\n; Each wait opens 5 clocks after the last middle and skips the edge between bits.\nseekzero:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    nop\n    jmp seekzero\nzero:\n    crcinit\n    nop\none:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    delay 2\n    wait edge p0\n    jtmo listen\n    jpin locked         ; 0 then 11: end of the SFD\n    nop\n    jmp one\nlocked:\n    delay 2\nbyte:\n    wait edge p0        ; bit 0\n    in p0, msb\n    jtmo end\n    mov acc, isr\n    crcstep\n    wait edge p0        ; bit 1\n    crcsteppin p0\n    add x, 1\n    mov acc, x\n    nop\n    wait edge p0        ; bit 2\n    crcsteppin p0\n    jz carry\n    delay 2\nbit3:\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0        ; bit 7\n    crcsteppin p0\n    delay 2\n    jmp byte\ncarry:\n    add y, 1\n    jmp bit3\nend:\n    set p2, 0\n    set p3, 0\n    ldi wdl, 0\n    mov osr, y\n    get acc, crc0       ; XOR-out is the residue, so a good frame reads zero\n    get y, crc1\n    or acc\n    get y, crc2\n    or acc\n    get y, crc3\n    or acc\n    ldi isr, 0\n    jz good\n    ldi isr, 1\n    set p3, 1\n    jmp report\ngood:\n    set p2, 1\nreport:\n    push\n    mov isr, x\n    push\n    mov isr, osr\n    push\n    jmp listen\n"
+    },
+    {
+      "file": "eth_rx_10m.s",
+      "lines": 135,
+      "purpose": "10BASE-T receiver at 10 Mbps, keeps every byte in the packet buffer",
+      "source": "; 10BASE-T receiver that keeps every byte, 6 clocks per bit, 10 Mbps at 60 MHz.\n; Needs the RX packet buffer: the wire fills the 4-byte FIFO faster than the host can\n; read it. RX_BURST reads the frame back.\n;\n; Lane 0, P0 = data from a 10BASE-T receiver. P2 = last frame good, P3 = last frame bad.\n; RX FIFO, per frame: every byte after the SFD, FCS included, with its bits reversed\n; (the first bit received is the top one), then 0 good or 1 bad, length low, length high.\n; Host: WR_CRC with CRC-32 for a receiver (docs/framing-latency.md).\n;\n; The pin is read one clock after the edge that \"wait edge\" saw. One clock later has no\n; margin left against the sender's clock. After each wait there is time for four\n; instructions before the next one opens. X counts down from zero, so the length is\n; 256 * Y - X.\n\n.org 0\n    cfg 1, 0            ; JPIN looks at P0\n    cfg 2, 1            ; a full buffer drops a byte instead of stalling\n    oe p2, 1\n    oe p3, 1\nlisten:\n    ldi x, 0\n    ldi y, 0\n    ldi wdh, 0\n    ldi wdl, 0\nquiet:\n    wait edge p0\n    jtmo quiet\n    ldi wdl, 8          ; give up before the 250 ns end-of-frame level drops\n    delay 2\n; Preamble bits have one edge each, in the middle, so any edge finds the phase.\n; Each wait opens 5 clocks after the last middle and skips the edge between bits.\nseekzero:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    nop\n    jmp seekzero\nzero:\n    crcinit\n    nop\none:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    delay 2\n    wait edge p0\n    jtmo listen\n    jpin locked         ; 0 then 11: end of the SFD\n    nop\n    jmp one\nlocked:\n    delay 1\n    jmp byte\nbits:\n    wait edge p0        ; bit 2\n    in p0, msb\n    mov acc, isr\n    crcstep\n    nop\n    wait edge p0        ; bit 3\n    in p0, msb\n    mov acc, isr\n    crcstep\n    nop\nbit4:\n    wait edge p0        ; bit 4\n    in p0, msb\n    mov acc, isr\n    crcstep\n    nop\n    wait edge p0        ; bit 5\n    in p0, msb\n    mov acc, isr\n    crcstep\n    nop\n    wait edge p0        ; bit 6\n    in p0, msb\n    mov acc, isr\n    crcstep\n    nop\n    wait edge p0        ; bit 7\n    in p0, msb\n    mov acc, isr\n    crcstep\n    push                ; the whole byte, first bit on top\nbyte:\n    wait edge p0        ; bit 0\n    in p0, msb\n    jtmo end            ; no edge: the frame is over\n    mov acc, isr\n    crcstep\n    wait edge p0        ; bit 1\n    in p0, msb\n    mov acc, isr\n    crcstep\n    djnz x, bits        ; one more byte of this page\n; One byte in 256 falls through and counts the page.\n    wait edge p0        ; bit 2\n    in p0, msb\n    mov acc, isr\n    crcstep\n    add y, 1\n    wait edge p0        ; bit 3\n    in p0, msb\n    mov acc, isr\n    crcstep\n    jmp bit4\nend:\n    set p2, 0\n    set p3, 0\n    ldi wdl, 0\n    mov osr, y\n    get acc, crc0       ; XOR-out is the residue, so a good frame reads zero\n    get y, crc1\n    or acc\n    get y, crc2\n    or acc\n    get y, crc3\n    or acc\n    ldi isr, 0\n    jz good\n    ldi isr, 1\n    set p3, 1\n    jmp report\ngood:\n    set p2, 1\nreport:\n    push\n    not x               ; -X, the low byte of the length\n    add x, 1\n    mov isr, x\n    push\n    mov isr, osr\n    push\n    jmp listen\n"
+    },
+    {
+      "file": "eth_tx_10m.s",
+      "lines": 290,
+      "purpose": "10BASE-T transmitter at 10 Mbps, fed by the packet buffer",
+      "source": "; 10BASE-T transmitter at 6 clocks per bit, 10 Mbps at 60 MHz.\n; Needs the TX packet buffer. A byte lasts 48 clocks on the wire and the host SPI link\n; needs at least 64 to send one, so a long frame needs a head start of 384 bytes:\n; BUF_CFG with a start level of 48. TX_BURST then carries the whole frame.\n;\n; Lane 0. P0 = data, P1 = driver enable, P2 = next bit, read back by the lane, P3 = underrun.\n;   TX FIFO: n mod 256, ceil(n / 256), then n bytes from the destination address to\n;   the end of the padding. The lane adds preamble, SFD, and FCS.\n; Host: WR_CRC with CRC-32 (docs/framing-latency.md). Nothing else may use P2.\n;\n; The bit on the wire is held in the program counter: labels with \"z\" send a zero, \"o\"\n; a one. Every bit has the same six clocks:\n;   0 first half, the complement      3 second half, the data bit\n;   1 put the next bit on P2          4 spare: fetch and count here\n;   2 CRC step on this bit from P2    5 branch on the next bit\n; P2 is read 4 to 7 clocks after it is written. The trip through the pad and the input\n; synchronizer takes 3, so one more clock of delay is fine.\n\n.org 0\n    cfg 1, 2            ; JPIN looks at P2\n    oe p0, 1\n    oe p1, 1\n    oe p2, 1\n    oe p3, 1\nidle:\n    jtx frame\n    jmp idle\nframe:\n    pull\n    mov x, osr\n    pull\n    mov y, osr\n    cfg 2, 1            ; from here an empty FIFO sets TMO instead of stalling\n    ldi isr, 5\n    ldi wdh, 4          ; FCS bytes\n    crcinit\n    set p0, 0           ; first half of preamble bit 0, which is a one\n    set p1, 1\n    delay 1\n    ldi cnt, 31\npreamble:\n    set p0, 1           ; 1010...: one edge per bit, in the middle\n    delay 5\n    set p0, 0\n    delay 4\n    djnz cnt, preamble\n    set p0, 1           ; the SFD ends in 11\n    pull\n    ldi cnt, 2\n    set p0, 0\n    out p2, lsb\n    nop\n    set p0, 1\n    nop\nzdata:\n    jpin o0\nz0:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    djnz cnt, zdata   ; bits 0 and 1\n    jpin o2\nz2:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    jtmo underrun      ; the FIFO was empty for this byte\n    jpin o3\nz3:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    djnz x, z3b      ; bytes left in this page\n    jpin o4p\nz4p:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    djnz y, z4b      ; pages left\n    jpin o5l\nz5l:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    mov acc, osr       ; data bit 7\n    jpin o6l\nz6l:\n    set p0, 1\n    crcsteppin p2\n    crcstep            ; bit 7, early\n    set p0, 0\n    get osr, crc0\n    jnz o7l\nz7l:\n    set p0, 1\n    out p2, lsb\n    get x, crc1\n    set p0, 0\n    get y, crc2\nzfcs:\n    jpin of\nzf:\n    set p0, 1\n    out p2, lsb\n    get acc, crc3\n    set p0, 0\n    djnz isr, zfcs   ; bits 0 to 4\n    jpin of5\nzf5:\n    set p0, 1\n    out p2, lsb\n    ldi isr, 5\n    set p0, 0\n    nop\n    jpin of6\nzf6:\n    set p0, 1\n    out p2, lsb\n    mov osr, x\n    set p0, 0\n    mov x, y\n    jpin of7\nzf7:\n    set p0, 1\n    out p2, lsb\n    mov y, acc\n    set p0, 0\n    djnz wdh, zfcs\n    jmp end\nz3b:\n    jpin o4\nz4:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    nop\nz4b:\n    jpin o5\nz5:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    ldi cnt, 2\n    jpin o6\nz6:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    pull\n    jpin o7\nz7:\n    set p0, 1\n    out p2, lsb\n    crcsteppin p2\n    set p0, 0\n    jmp zdata\nodata:\n    jnpin z0\no0:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    djnz cnt, odata   ; bits 0 and 1\n    jnpin z2\no2:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    jtmo underrun      ; the FIFO was empty for this byte\n    jnpin z3\no3:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    djnz x, o3b      ; bytes left in this page\n    jnpin z4p\no4p:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    djnz y, o4b      ; pages left\n    jnpin z5l\no5l:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    mov acc, osr       ; data bit 7\n    jnpin z6l\no6l:\n    set p0, 0\n    crcsteppin p2\n    crcstep            ; bit 7, early\n    set p0, 1\n    get osr, crc0\n    jz z7l\no7l:\n    set p0, 0\n    out p2, lsb\n    get x, crc1\n    set p0, 1\n    get y, crc2\nofcs:\n    jnpin zf\nof:\n    set p0, 0\n    out p2, lsb\n    get acc, crc3\n    set p0, 1\n    djnz isr, ofcs   ; bits 0 to 4\n    jnpin zf5\nof5:\n    set p0, 0\n    out p2, lsb\n    ldi isr, 5\n    set p0, 1\n    nop\n    jnpin zf6\nof6:\n    set p0, 0\n    out p2, lsb\n    mov osr, x\n    set p0, 1\n    mov x, y\n    jnpin zf7\nof7:\n    set p0, 0\n    out p2, lsb\n    mov y, acc\n    set p0, 1\n    djnz wdh, ofcs\n    jmp end\no3b:\n    jnpin z4\no4:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    nop\no4b:\n    jnpin z5\no5:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    ldi cnt, 2\n    jnpin z6\no6:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    pull\n    jnpin z7\no7:\n    set p0, 0\n    out p2, lsb\n    crcsteppin p2\n    set p0, 1\n    jmp odata\nend:\n    set p0, 1           ; three bits high end the frame\n    delay 17\n    set p1, 0\n    set p0, 0\n    cfg 2, 0\n    ldi isr, 3          ; 96-bit gap\ngap:\n    delay 200\n    djnz isr, gap\n    jmp idle\nunderrun:\n    set p1, 0           ; drop the line without an FCS and stop\n    set p0, 0\n    set p3, 1\n    halt\n"
     },
     {
       "file": "frame_burst.s",

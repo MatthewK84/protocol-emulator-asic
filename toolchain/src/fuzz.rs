@@ -19,8 +19,10 @@ const STEP: u8 = 1 << 4;
 const EXT_TRIG: u8 = 1 << 5;
 const CASE_CYCLES: usize = 1200;
 /// Room for the last host command of a case, which may run past CASE_CYCLES.
-const MAX_STIM: usize = 2 * CASE_CYCLES;
+const MAX_STIM: usize = 3 * CASE_CYCLES;
 const MAX_FRAME: usize = 10;
+/// Longest burst command: opcode, lane, and enough bytes to reach a start level of 1.
+const MAX_BURST: usize = 16;
 
 pub struct Case {
     pub image: [u16; IMEM_WORDS],
@@ -105,6 +107,8 @@ pub fn generate(seed: u64, index: u64) -> Case {
         uio: 0,
         level: ENA | RST_N,
         half,
+        buffered: index.is_multiple_of(3),
+        buf_lane: [0; 2],
         pin_mode: 0,
         pin_left: 0,
         period: 8,
@@ -205,6 +209,10 @@ struct Driver {
     uio: u8,
     level: u32,
     half: u32,
+    /// Every third case works the packet buffers hard.
+    buffered: bool,
+    /// Lanes the buffers were last pointed at: transmit, receive.
+    buf_lane: [u8; 2],
     pin_mode: u32,
     pin_left: u32,
     period: u32,
@@ -223,6 +231,7 @@ impl Driver {
                     let n = 5 + self.rng.below(60);
                     self.idle(n);
                 }
+                50..=79 if self.buffered && self.rng.percent(70) => self.buffer_command(),
                 50..=79 => self.command(),
                 80..=87 => self.restart(),
                 88..=95 => self.pause(),
@@ -319,6 +328,10 @@ impl Driver {
             }
             lane += 1;
         }
+        if self.buffered || self.rng.percent(30) {
+            let (ctrl, start) = self.buffer_setup();
+            self.frame(&[0x11, ctrl, start]);
+        }
         let pushes = self.rng.below(4);
         let mut i = 0u32;
         while i < pushes {
@@ -326,6 +339,42 @@ impl Driver {
             self.frame(&[0x06, lane, data]);
             i += 1;
         }
+    }
+
+    /// Bursts, buffer setup and levels, mostly well formed.
+    fn buffer_command(&mut self) {
+        let mut buf = [0u8; MAX_BURST];
+        for byte in &mut buf {
+            *byte = self.rng.byte();
+        }
+        buf[0] = [0x0F, 0x10, 0x11, 0x12][self.rng.pick(&[10, 9, 2, 2])];
+        buf[1] &= 1;
+        if buf[0] <= 0x10 && self.rng.percent(85) {
+            buf[1] = self.buf_lane[(buf[0] == 0x10) as usize];
+        }
+        let len = match buf[0] {
+            0x11 => {
+                (buf[1], buf[2]) = self.buffer_setup();
+                3
+            }
+            0x12 => 4,
+            0x0F if self.rng.percent(60) => MAX_BURST - self.rng.below(5) as usize,
+            _ => 3 + self.rng.below(MAX_BURST as u32 - 2) as usize,
+        };
+        self.frame(&buf[..len]);
+    }
+
+    /// Packet buffer control byte and a start level a short burst can reach.
+    fn buffer_setup(&mut self) -> (u8, u8) {
+        let raw = self.rng.byte();
+        let ctrl = match self.rng.below(100) {
+            0..=3 => raw,
+            4..=24 => raw & 0x0F,
+            _ => (raw & 0x0F) | 0x05, // both buffers on
+        };
+        self.buf_lane = [(ctrl >> 1) & 1, (ctrl >> 3) & 1];
+        let start = [0, 1, 1, 1, 2, raw][self.rng.below(6) as usize];
+        (ctrl, start)
     }
 
     fn restart(&mut self) {
@@ -345,11 +394,11 @@ impl Driver {
             buf[i] = self.rng.byte();
             i += 1;
         }
-        buf[0] = self
-            .rng
-            .pick(&[2, 2, 5, 3, 7, 3, 14, 14, 3, 4, 2, 4, 5, 4, 3, 3]) as u8;
-        if buf[0] == 0x0F {
-            buf[0] = r | 0x10; // unknown opcode
+        buf[0] = self.rng.pick(&[
+            2, 2, 5, 3, 7, 3, 14, 14, 3, 4, 2, 4, 5, 4, 3, 14, 14, 4, 4, 5, 3, 3,
+        ]) as u8;
+        if buf[0] == 0x15 {
+            buf[0] = r | 0x20; // unknown opcode
         }
         let mut len = match buf[0] {
             0x01 | 0x02 | 0x04 => 4 - (buf[0] == 1) as usize,
@@ -359,13 +408,24 @@ impl Driver {
             0x08 | 0x09 | 0x05 | 0x0E => 2,
             0x0C => 7,
             0x0D => 3,
+            0x0F | 0x10 => 3 + self.rng.below(MAX_FRAME as u32 - 2) as usize,
+            0x11 => 3,
+            0x12 => 4,
+            0x13 => 5,
+            0x14 => 5,
             _ => 1,
         };
-        if matches!(buf[0], 0x04 | 0x06 | 0x07 | 0x0B | 0x0C | 0x0D) {
+        if matches!(
+            buf[0],
+            0x04 | 0x06 | 0x07 | 0x0B | 0x0C | 0x0D | 0x0F | 0x10 | 0x12 | 0x13 | 0x14
+        ) {
             buf[1] = lane;
         }
         if matches!(buf[0], 0x04 | 0x0C) && self.rng.percent(95) {
             buf[2] &= 3;
+        }
+        if buf[0] == 0x11 {
+            (buf[1], buf[2]) = self.buffer_setup();
         }
         // Malformed frames: too short or too long.
         if self.rng.percent(6) {

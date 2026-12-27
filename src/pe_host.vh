@@ -16,5 +16,11 @@ localparam [7:0] PE_H_RD_TS    = 8'h0B;
 localparam [7:0] PE_H_WR_CRC   = 8'h0C;
 localparam [7:0] PE_H_WR_EDGE  = 8'h0D;
 localparam [7:0] PE_H_RD_FAULT = 8'h0E;
+localparam [7:0] PE_H_TX_BURST = 8'h0F;
+localparam [7:0] PE_H_RX_BURST = 8'h10;
+localparam [7:0] PE_H_BUF_CFG  = 8'h11;
+localparam [7:0] PE_H_RD_LEVEL = 8'h12;
+localparam [7:0] PE_H_WR_IMEM_LANE = 8'h13;
+localparam [7:0] PE_H_RD_IMEM_LANE = 8'h14;
 
 localparam [15:0] PE_ID_MAGIC = 16'hD2C2;

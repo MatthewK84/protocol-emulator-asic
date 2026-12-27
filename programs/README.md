@@ -16,6 +16,8 @@ and trigger primitives.
 | `jtag_idcode.s` | JTAG probe on lane 0, target TAP on lane 1 |
 | `eth_10baset.s` | 802.3 frames with Manchester coding at a scaled rate, both directions |
 | `eth_10baset_rx.s` | 10BASE-T frame check and length at the full 10 Mbps, receive only |
+| `eth_tx_10m.s` | Sends whole 10BASE-T frames at 10 Mbps from the TX packet buffer |
+| `eth_rx_10m.s` | Keeps every byte of a 10 Mbps frame in the RX packet buffer |
 | `wire_frame.s` | Dual-lane binary wire-format TX/RX with SFD lock, CRC-8, and timestamps |
 | `wire_frame_tx.s` | Lane 0 wire-format transmitter used by `wire_frame.s` |
 
@@ -31,22 +33,28 @@ cargo run -- assemble ../programs/uart_tx.s -o ../programs/uart_tx.hex
 Rates are for the 60 MHz hardened clock. The bit time is a fixed number of clocks, so
 another clock scales every rate.
 
-| Program | Clocks per bit | Rate | Words, lane 0 + lane 1 (128 each) |
+| Program | Clocks per bit | Rate | Words, lane 0 + lane 1 |
 | --- | ---: | ---: | ---: |
 | `usb_ls.s` | 40 | 1.5 Mbps, exact | 110 + 79 |
 | `jtag_idcode.s` | 35 per TCK | 1.71 MHz TCK | 64 + 89 |
 | `eth_10baset.s` | 40 | 1.5 Mbps, not 10 | 97 + 69 |
 | `eth_10baset_rx.s` | 6 | 10 Mbps | 83 + 0 |
+| `eth_tx_10m.s` | 6 | 10 Mbps | 227, one lane |
+| `eth_rx_10m.s` | 6 | 10 Mbps | 105, one lane |
+
+The first four fit both lanes into one 256-word image. The last two are loaded into one
+lane each with `WR_IMEM_LANE`, so both can run at the same time.
 
 `toolchain/tests/{usb,jtag,ethernet}.rs` compares each program with a separate model of
 the standard, `test/test_protocols.py` repeats the main cases on the RTL and netlist
 pins, and `scripts/diff_cosim.py` checks RTL, Hardcaml and Rust clock by clock. None of
 them has run against a real USB, JTAG or Ethernet device.
 
-The host sends one FIFO byte in 24 SCK cycles. At the recommended 5 clocks per SCK phase
-that is about 260 clocks, which is why both 40-clock programs can be fed (320 clocks per
-byte) and a 10 Mbps transmitter cannot (48). The status byte has no TX-full flag, and a
-push into a full FIFO is lost and sets a fault, so the host must pace its pushes.
+A single `TX_PUSH` takes 24 SCK cycles. At the recommended 5 clocks per SCK phase that is
+about 260 clocks, enough for the 40-clock programs (320 clocks per byte). A 10 Mbps
+transmitter needs a byte every 48 clocks, so it uses the
+[packet buffer](../docs/architecture.md#packet-buffers). The status byte has no TX-full
+flag, and a push into a full FIFO is lost and sets a fault, so the host must pace its pushes.
 
 ### Low-speed USB
 
@@ -105,8 +113,22 @@ every bit, and accepted a 1518-byte frame at every phase tested with the clock 3
 off either way. For each frame it reports the FCS verdict and the length, and it keeps up with
 minimum-size frames at the minimum gap. It does not report the frame's bytes.
 
-A lane can also transmit at 10 Mbps, but the host SPI link cannot supply the bytes, so that
-program is a test (`toolchain/tests/eth_tx_10m.s`) and not in this directory.
+`eth_tx_10m.s` and `eth_rx_10m.s` move whole frames at the real rate through the packet
+buffers. The sender adds the preamble, SFD, and FCS. The receiver keeps every byte, then adds
+a good or bad mark and the length. To use them:
+
+1. Load each program into its lane. Lane 1 starts at address 128, so a program that runs
+   there needs `jmp 0` (`0x5000`) in word 128. The receiver leaves that word free. The
+   sender does not, so it runs on lane 0.
+2. Set CRC-32 on each lane ([settings](../docs/framing-latency.md)). The sender and the
+   receiver use different final XOR values.
+3. `BUF_CFG` with a start level of 48 (384 bytes).
+4. `ENG_RST`, `START`, and `HOST_RUN`.
+5. One `TX_BURST` per frame: length mod 256, length divided by 256 and rounded up, then the
+   frame from the destination address to the end of the padding.
+6. `RD_LEVEL` and `RX_BURST` to collect a frame. Each byte arrives with its bits reversed.
+
+Not included: collision detection, automatic replies, and anything outside the chip.
 
 **Never wire these pins to an RJ45.** A 10BASE-T line is a transformer-coupled
 differential pair of about ±2.5 V, and some cables carry 48 V power. Needed in between:

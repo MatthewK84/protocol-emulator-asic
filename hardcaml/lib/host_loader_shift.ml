@@ -20,7 +20,8 @@ let rx_engine clk rst_n sck sck_d cs_n mosi =
   <== reg spec ~enable:vdd (mux2 (~:active) (zero 8) (mux2 sck_rise next_shift rx_shift));
   byte_stb <== reg spec ~enable:vdd (active &: sck_rise &: last);
   byte_in <== reg spec ~enable:vdd (mux2 (active &: sck_rise &: last) next_shift byte_in);
-  byte_stb, byte_in
+  let first_edge = active &: sck_rise &: (bit_cnt ==:. 0) in
+  byte_stb, byte_in, first_edge
 
 let tx_engine clk rst_n sck sck_d cs_n cs_d byte_stb resp =
   let spec = Pe_util.spec clk rst_n in

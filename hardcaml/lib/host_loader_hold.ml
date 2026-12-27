@@ -21,7 +21,13 @@ let tx spec fire b1 byte_in =
   let data = hold spec fire byte_in 8 "tx_data" in
   lane, data
 
-let rx_lane spec fire byte_in = hold spec fire (bit byte_in 0) 1 "rx_lane"
+let rx_lane spec fire take b1 byte_in =
+  hold spec (fire |: take) (mux2 take (bit b1 0) (bit byte_in 0)) 1 "rx_lane"
+
+let buf spec fire b1 byte_in =
+  let ctrl = hold spec fire (select b1 3 0) 4 "buf_ctrl" in
+  let start = hold spec fire byte_in 8 "buf_start" in
+  ctrl, start
 
 let mask spec fire byte_in = hold spec fire (select byte_in 1 0) 2 "lane_mask"
 

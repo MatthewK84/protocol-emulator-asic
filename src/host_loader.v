@@ -11,7 +11,8 @@ module host_loader (
     input  wire        mosi,
     output reg         miso,
     output reg         ready,
-    output reg         imem_we,
+    output reg  [1:0]  imem_we,
+    output reg         imem_rsel,
     output reg  [7:0]  imem_addr,
     output reg  [15:0] imem_wdata,
     input  wire [15:0] imem_rdata,
@@ -22,6 +23,7 @@ module host_loader (
     output reg         tx_push,
     output reg         tx_lane,
     output reg  [7:0]  tx_data,
+    output reg         tx_flush,
     input  wire        tx_full0,
     input  wire        tx_full1,
     output reg         rx_pop,
@@ -38,6 +40,11 @@ module host_loader (
     output reg         crc_lane,
     output reg  [1:0]  crc_field,
     output reg  [31:0] crc_word,
+    output reg         buf_cfg_we,
+    output reg  [3:0]  buf_ctrl,
+    output reg  [7:0]  buf_start,
+    input  wire [10:0] tx_level,
+    input  wire [11:0] rx_level,
     output reg         edge_we,
     output reg         edge_lane,
     output reg  [7:0]  edge_cfg,
@@ -67,11 +74,21 @@ module host_loader (
   reg [7:0] resp;
   reg       load_resp;
   reg [1:0] rd_imem_wait;
+  reg [7:0] level_lo;
+  reg       burst_live;
 
   wire sck_rise =  sck && !sck_d;
   wire sck_fall = !sck &&  sck_d;
   wire cs_fall  = !cs_n &&  cs_d;
+  wire cs_rise  =  cs_n && !cs_d;
   wire active   = !cs_n;
+  wire cmd_push  = (cmd == PE_H_TX_PUSH) || (cmd == PE_H_TX_BURST);
+  wire cmd_burst = (cmd == PE_H_TX_BURST) || (cmd == PE_H_RX_BURST);
+  wire [11:0] level_sel = byte_in[0] ? rx_level : {1'b0, tx_level};
+  // The byte that answers a pop. A burst keeps its lane in b1.
+  wire       pop_lane  = (byte_idx == 3'd1) ? byte_in[0] : b1[0];
+  wire       pop_empty = pop_lane ? rx_empty1 : rx_empty0;
+  wire [7:0] pop_data  = pop_empty ? 8'd0 : pop_lane ? rx_data1 : rx_data0;
 
   always @(posedge clk) begin
     if (!rst_n) begin
@@ -142,7 +159,8 @@ module host_loader (
   always @(posedge clk) begin
     if (!rst_n) begin
       ready         <= 1'b1;
-      imem_we       <= 1'b0;
+      imem_we       <= 2'd0;
+      imem_rsel     <= 1'b0;
       imem_addr     <= 8'd0;
       imem_wdata    <= 16'd0;
       cfg_we        <= 1'b0;
@@ -152,6 +170,12 @@ module host_loader (
       tx_push       <= 1'b0;
       tx_lane       <= 1'b0;
       tx_data       <= 8'd0;
+      tx_flush      <= 1'b0;
+      buf_cfg_we    <= 1'b0;
+      buf_ctrl      <= 4'd0;
+      buf_start     <= 8'd0;
+      level_lo      <= 8'd0;
+      burst_live    <= 1'b0;
       rx_pop        <= 1'b0;
       rx_lane       <= 1'b0;
       start_pulse   <= 1'b0;
@@ -176,7 +200,10 @@ module host_loader (
       resp          <= 8'd0;
       rd_imem_wait  <= 2'd0;
     end else begin
-      imem_we       <= 1'b0;
+      imem_we       <= 2'd0;
+      buf_cfg_we    <= 1'b0;
+      // The end of a push tells a packet buffer that no more bytes follow.
+      tx_flush      <= cs_rise && cmd_push;
       cfg_we        <= 1'b0;
       tx_push       <= 1'b0;
       rx_pop        <= 1'b0;
@@ -192,6 +219,16 @@ module host_loader (
         cmd          <= 8'd0;
         resp         <= 8'd0;
         rd_imem_wait <= 2'd0;
+        burst_live   <= 1'b0;
+        imem_rsel    <= 1'b0;
+      end
+
+      // A burst byte leaves its queue once the host starts to clock it out, so a
+      // burst that ends early loses nothing.
+      if (burst_live && active && sck_rise && (bit_cnt == 3'd0)) begin
+        rx_pop     <= 1'b1;
+        rx_lane    <= b1[0];
+        burst_live <= 1'b0;
       end
 
       if (rd_imem_wait != 2'd0) begin
@@ -216,7 +253,9 @@ module host_loader (
             PE_H_NOP,
             PE_H_WR_IMEM, PE_H_RD_IMEM, PE_H_WR_CFG, PE_H_TX_PUSH,
             PE_H_RX_POP, PE_H_START, PE_H_HALT, PE_H_RD_TS,
-            PE_H_WR_CRC, PE_H_WR_EDGE: resp <= 8'd0;
+            PE_H_WR_CRC, PE_H_WR_EDGE, PE_H_TX_BURST, PE_H_RX_BURST,
+            PE_H_BUF_CFG, PE_H_RD_LEVEL, PE_H_WR_IMEM_LANE,
+            PE_H_RD_IMEM_LANE: resp <= 8'd0;
             default: begin
               sticky_fault <= 1'b1;
               resp         <= 8'd0;
@@ -230,7 +269,9 @@ module host_loader (
             3'd4: b4 <= byte_in;
             default: b5 <= byte_in;
           endcase
-          if (byte_idx != 3'd7) begin
+          if (cmd_burst && (byte_idx == 3'd2)) begin
+            byte_idx <= 3'd2;
+          end else if (byte_idx != 3'd7) begin
             byte_idx <= byte_idx + 3'd1;
           end else begin
             sticky_fault <= 1'b1;
@@ -243,10 +284,47 @@ module host_loader (
           end else if ((cmd == PE_H_RD_IMEM) && (byte_idx == 3'd2)) begin
             resp <= imem_rdata[7:0];
           end else if ((cmd == PE_H_WR_IMEM) && (byte_idx == 3'd3)) begin
-            imem_we    <= 1'b1;
+            imem_we    <= 2'b11;
             imem_addr  <= b1;
             imem_wdata <= {b2, byte_in};
             resp       <= 8'd0;
+          end else if ((cmd == PE_H_WR_IMEM_LANE) && (byte_idx == 3'd4)) begin
+            if (b1[7:1] != 7'd0) begin
+              sticky_fault <= 1'b1;
+            end else begin
+              imem_we <= b1[0] ? 2'b10 : 2'b01;
+            end
+            imem_addr  <= b2;
+            imem_wdata <= {b3, byte_in};
+          end else if ((cmd == PE_H_RD_IMEM_LANE) && (byte_idx == 3'd2)) begin
+            if (b1[7:1] != 7'd0) begin
+              sticky_fault <= 1'b1;
+            end else begin
+              imem_addr    <= byte_in;
+              imem_rsel    <= b1[0];
+              rd_imem_wait <= 2'd2;
+            end
+            resp <= 8'd0;
+          end else if ((cmd == PE_H_RD_IMEM_LANE) && (byte_idx == 3'd3)) begin
+            resp <= imem_rdata[7:0];
+          end else if ((cmd == PE_H_BUF_CFG) && (byte_idx == 3'd2)) begin
+            if (b1[7:4] != 4'd0) begin
+              sticky_fault <= 1'b1;
+            end else begin
+              buf_cfg_we <= 1'b1;
+              buf_ctrl   <= b1[3:0];
+              buf_start  <= byte_in;
+            end
+          end else if ((cmd == PE_H_RD_LEVEL) && (byte_idx == 3'd1)) begin
+            if (byte_in[7:1] != 7'd0) begin
+              sticky_fault <= 1'b1;
+              resp         <= 8'd0;
+            end else begin
+              resp     <= {level_sel[11], 4'd0, level_sel[10:8]};
+              level_lo <= level_sel[7:0];
+            end
+          end else if ((cmd == PE_H_RD_LEVEL) && (byte_idx == 3'd2)) begin
+            resp <= level_lo;
           end else if ((cmd == PE_H_WR_CFG) && (byte_idx == 3'd3)) begin
             if ((b1[7:1] != 7'd0) || (b2[7:3] != 5'd0)) begin
               sticky_fault <= 1'b1;
@@ -256,7 +334,7 @@ module host_loader (
               cfg_idx  <= b2[2:0];
               cfg_data <= byte_in;
             end
-          end else if ((cmd == PE_H_TX_PUSH) && (byte_idx == 3'd2)) begin
+          end else if (cmd_push && (byte_idx == 3'd2)) begin
             if (b1[7:1] != 7'd0) begin
               sticky_fault <= 1'b1;
             end else if (((b1[0] == 1'b0) && tx_full0) ||
@@ -272,11 +350,17 @@ module host_loader (
               sticky_fault <= 1'b1;
               resp         <= 8'd0;
             end else begin
-              rx_pop  <= !(byte_in[0] ? rx_empty1 : rx_empty0);
-              rx_lane <= byte_in[0];
-              resp    <= byte_in[0] ? (rx_empty1 ? 8'd0 : rx_data1)
-                                    : (rx_empty0 ? 8'd0 : rx_data0);
+              rx_pop  <= !pop_empty;
+              rx_lane <= pop_lane;
+              resp    <= pop_data;
             end
+          end else if ((cmd == PE_H_RX_BURST) && (byte_idx == 3'd1) &&
+                       (byte_in[7:1] != 7'd0)) begin
+            sticky_fault <= 1'b1;
+            resp         <= 8'd0;
+          end else if ((cmd == PE_H_RX_BURST) && ((byte_idx == 3'd1) || (b1[7:1] == 7'd0))) begin
+            burst_live <= !pop_empty;
+            resp       <= pop_data;
           end else if ((cmd == PE_H_START) && (byte_idx == 3'd1)) begin
             start_pulse <= 1'b1;
             lane_mask   <= byte_in[1:0];
@@ -327,7 +411,7 @@ module host_loader (
   always @(posedge clk) begin
     if (f_past_valid && !$past(rst_n)) begin
       assert (sticky_fault == 1'b0);
-      assert (imem_we == 1'b0);
+      assert (imem_we == 2'd0);
     end
   end
 `endif

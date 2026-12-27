@@ -1,0 +1,15 @@
+[options]
+mode prove
+depth 3
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_pktbuf.v sram_abs.v pktbuf_props.v
+prep -flatten -top pktbuf_props
+
+[files]
+../src/pe_pktbuf.v
+props/sram_abs.v
+props/pktbuf_props.v

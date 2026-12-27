@@ -85,7 +85,7 @@
           <h2>Architecture</h2>
           <figure class="figure">
             <img src="assets/images/architecture-block-diagram.png" alt="Architecture block diagram" data-zoom>
-            <figcaption>The host loader fills both lanes. Each lane has its own program SRAM, FIFOs, CRC engine and four pins. The trigger bus joins them.</figcaption>
+            <figcaption>The host loader fills both lanes. Each lane has its own program SRAM, FIFOs, CRC engine and four pins. Two packet buffers can sit in front of the FIFOs. The trigger bus joins the lanes.</figcaption>
           </figure>
           <div class="panel">
             <h3>Pipeline and isolation</h3>
@@ -217,6 +217,7 @@ cargo test</pre>
                 <tr><td class="mono">lane</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
                 <tr><td class="mono">latmon</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
                 <tr><td class="mono">leaf</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">pktbuf</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
                 <tr><td class="mono">top</td><td>prove, unbounded</td><td class="num">4</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
                 <tr><td class="mono">watchdog</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
               </tbody>

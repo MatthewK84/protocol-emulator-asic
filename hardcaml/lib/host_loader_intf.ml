@@ -18,6 +18,8 @@ module I = struct
     ; fault_byte : 'a [@bits 8]
     ; ts0 : 'a [@bits 16]
     ; ts1 : 'a [@bits 16]
+    ; tx_level : 'a [@bits 11]
+    ; rx_level : 'a [@bits 12]
     }
   [@@deriving sexp_of, hardcaml]
 end
@@ -26,7 +28,8 @@ module O = struct
   type 'a t =
     { miso : 'a
     ; ready : 'a
-    ; imem_we : 'a
+    ; imem_we : 'a [@bits 2]
+    ; imem_rsel : 'a
     ; imem_addr : 'a [@bits 8]
     ; imem_wdata : 'a [@bits 16]
     ; cfg_we : 'a
@@ -36,6 +39,10 @@ module O = struct
     ; tx_push : 'a
     ; tx_lane : 'a
     ; tx_data : 'a [@bits 8]
+    ; tx_flush : 'a
+    ; buf_cfg_we : 'a
+    ; buf_ctrl : 'a [@bits 4]
+    ; buf_start : 'a [@bits 8]
     ; rx_pop : 'a
     ; rx_lane : 'a
     ; start_pulse : 'a

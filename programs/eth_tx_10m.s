@@ -1,7 +1,7 @@
-; Feasibility test: a 10BASE-T transmitter at 6 clocks per bit, 10 Mbps at 60 MHz.
-; This is not in programs/ because nothing can feed it on the chip. A byte lasts 48
-; clocks on the wire, and the host SPI link needs at least 192 to push one. The test in
-; eth_tx_10m.rs keeps the TX FIFO full to find out whether the lane itself keeps up.
+; 10BASE-T transmitter at 6 clocks per bit, 10 Mbps at 60 MHz.
+; Needs the TX packet buffer. A byte lasts 48 clocks on the wire and the host SPI link
+; needs at least 64 to send one, so a long frame needs a head start of 384 bytes:
+; BUF_CFG with a start level of 48. TX_BURST then carries the whole frame.
 ;
 ; Lane 0. P0 = data, P1 = driver enable, P2 = next bit, read back by the lane, P3 = underrun.
 ;   TX FIFO: n mod 256, ceil(n / 256), then n bytes from the destination address to

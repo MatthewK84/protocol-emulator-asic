@@ -29,7 +29,6 @@ RUN = 0x08
 # Commands (src/pe_host.vh).
 CMD_ID = 0x01
 CMD_WR_IMEM = 0x02
-CMD_RD_IMEM = 0x03
 CMD_RD_STAT = 0x05
 CMD_TX_PUSH = 0x06
 CMD_RX_POP = 0x07
@@ -38,8 +37,18 @@ CMD_HALT = 0x09
 CMD_ENG_RST = 0x0A
 CMD_WR_CRC = 0x0C
 CMD_RD_FAULT = 0x0E
+CMD_TX_BURST = 0x0F
+CMD_RX_BURST = 0x10
+CMD_BUF_CFG = 0x11
+CMD_RD_LEVEL = 0x12
+CMD_WR_IMEM_LANE = 0x13
+CMD_RD_IMEM_LANE = 0x14
 
 # Status byte bits (src/pe_core.v).
+BOTH = -1  # lane argument: the same program for both lanes
+OFF = -1  # lane argument: no packet buffer
+START_STEP = 8  # bytes in one step of the start level
+
 STAT_RX_READY = 0x08  # lane 0; lane 1 is the next bit up
 
 
@@ -113,37 +122,43 @@ class Chip:
         if found != ID_MAGIC:
             raise LoaderError("chip ID is %04X, expected %04X" % (found, ID_MAGIC))
 
-    def read_word(self, addr: int) -> int:
-        high, low = self.command([CMD_RD_IMEM, addr], 2)
+    def read_word(self, lane: int, addr: int) -> int:
+        """One word of the program memory that this lane runs from."""
+        high, low = self.command([CMD_RD_IMEM_LANE, lane, addr], 2)
         return (high << 8) | low
 
-    def write_word(self, addr: int, word: int) -> None:
-        self.command([CMD_WR_IMEM, addr, word >> 8, word & 0xFF])
+    def write_word(self, addr: int, word: int, lane: int = BOTH) -> None:
+        target: list[int] = [CMD_WR_IMEM] if lane == BOTH else [CMD_WR_IMEM_LANE, lane]
+        self.command(target + [addr, word >> 8, word & 0xFF])
 
-    def verify(self, words: list[int]) -> int:
-        """Read all 256 words back. Returns the CRC-32 of what the chip holds.
+    def verify(self, words: list[int], lane: int = BOTH) -> int:
+        """Read the program back. Returns the CRC-32 of what the chip holds.
 
         This drops RUN: while it is high the lanes own the memory address, and a read
         returns the wrong word.
         """
         self.run(False)
-        held: list[int] = [self.read_word(addr) for addr in range(WORDS)]
+        for copy in (0, 1) if lane == BOTH else (lane,):
+            self._verify_copy(words, copy)
+        return image_crc(words)
+
+    def _verify_copy(self, words: list[int], lane: int) -> None:
+        held: list[int] = [self.read_word(lane, addr) for addr in range(WORDS)]
         bad: list[int] = [i for i in range(WORDS) if held[i] != words[i]]
         if bad:
             first: int = bad[0]
             raise LoaderError(
-                "%d of 256 words differ, first at %d: wrote %04X, read %04X"
-                % (len(bad), first, words[first], held[first])
+                "lane %d: %d of 256 words differ, first at %d: wrote %04X, read %04X"
+                % (lane, len(bad), first, words[first], held[first])
             )
-        crc: int = image_crc(held)
-        if crc != image_crc(words):
+        if image_crc(held) != image_crc(words):
             raise LoaderError("read-back CRC does not match the image")
-        return crc
 
-    def load(self, words: list[int]) -> int:
+    def load(self, words: list[int], lane: int = BOTH) -> int:
         """Stop both lanes, write all 256 words, and verify them.
 
-        Every word is written, zeros included, because the SRAM powers up with
+        Give a lane to load only its own program memory. Lane 0 starts at address 0 and
+        lane 1 at address 128 of its own memory. Every word is written, zeros included, because the SRAM powers up with
         arbitrary contents. Lanes stay halted and RUN stays low.
         """
         if len(words) != WORDS:
@@ -152,8 +167,8 @@ class Chip:
         self.command([CMD_HALT, 3])
         self.check_id()
         for addr in range(WORDS):
-            self.write_word(addr, words[addr])
-        crc: int = self.verify(words)
+            self.write_word(addr, words[addr], lane)
+        crc: int = self.verify(words, lane)
         self.command([CMD_ENG_RST])
         return crc
 
@@ -186,6 +201,34 @@ class Chip:
         if not status & (STAT_RX_READY << lane):
             return -1
         return self.command([CMD_RX_POP, lane], 1)[0]
+
+    def buffers(self, tx_lane: int = OFF, rx_lane: int = OFF, start_bytes: int = 0) -> None:
+        """Put a 1,536-byte packet buffer in front of a lane's TX or RX queue.
+
+        `start_bytes` holds a burst back until that many bytes are in, or the burst ends.
+        A long 10 Mbps Ethernet frame needs 384. This empties both buffers.
+        """
+        if start_bytes % START_STEP or not 0 <= start_bytes <= 255 * START_STEP:
+            raise LoaderError("start_bytes must be a multiple of 8 up to 2040")
+        ctrl: int = 0
+        if tx_lane != OFF:
+            ctrl |= 0x01 | (tx_lane << 1)
+        if rx_lane != OFF:
+            ctrl |= 0x04 | (rx_lane << 3)
+        self.command([CMD_BUF_CFG, ctrl, start_bytes // START_STEP])
+
+    def send(self, lane: int, data: bytes) -> None:
+        """Queue bytes in one burst. Bytes that do not fit are lost, see `fault()`."""
+        self.command([CMD_TX_BURST, lane] + list(data))
+
+    def receive(self, lane: int, count: int) -> bytes:
+        """The next bytes in one burst. Zeros stand in for bytes that are not there yet."""
+        return bytes(self.command([CMD_RX_BURST, lane], count))
+
+    def waiting(self) -> tuple[int, bool]:
+        """Bytes in the RX packet buffer, and whether it has been full since `buffers`."""
+        high, low = self.command([CMD_RD_LEVEL, 1], 2)
+        return ((high & 7) << 8) | low, bool(high & 0x80)
 
     def fault(self) -> int:
         """Bit 1 host, bit 2 lane 0, bit 3 lane 1. Zero when there is no fault."""
