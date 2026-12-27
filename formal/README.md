@@ -21,7 +21,8 @@ You need `sby`, `yosys`, and `z3` on `PATH`. CI uses the OSS CAD Suite.
 | `edge_sync` | 2 | NRZI, stuffing, and Manchester state moves only on a strobe and matches a plain record of the last seven bits |
 | `leaf` | 3 | ALU shifts and sums, illegal-opcode decode, register file as memory, trigger set/clear, two-flop synchronizer |
 | `lane` | 3 | Every stall is armed, counts down, and exits, so 65536 waiting cycles is a hard bound; the prefetch address is always the next PC; a halted or paused lane has no side effects; an illegal word always faults and halts |
-| `host_loader` | 3 | Bytes match an independent SPI receiver; at most one strobe fires, and only for a complete legal command; TX never overflows, RX never underflows; faults are sticky |
+| `host_loader` | 3 | Bytes match an independent SPI receiver; at most one strobe fires, and only for a complete legal command or a burst byte; TX never overflows, RX never underflows; a burst removes exactly the byte it sends; faults are sticky |
+| `pktbuf` | 3 | Every byte that goes in comes out once, unchanged and in its turn, at any fill level up to 1,537 bytes; nothing leaves before the start level or the end of the burst; a waiting byte is never stuck |
 | `latmon` | 3 | Minimum, last, and maximum stay ordered; jitter is set only when they differ |
 | `top` | 4 | Whole chip with an abstract SRAM: `ena=0` zeroes every output at once, reset clears the pins on the next edge, and each lane always executes the word stored at its own PC |
 

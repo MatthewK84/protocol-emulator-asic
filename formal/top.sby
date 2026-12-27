@@ -6,7 +6,7 @@ depth 4
 smtbmc z3
 
 [script]
-read -formal pe_decode.v pe_regfile.v pe_alu.v pe_watchdog.v pe_crc.v pe_edge_sync.v pe_lane.v pe_sync2.v pe_fifo.v pe_trig.v pe_latmon.v pe_imem.v host_loader.v pe_core.v project.v sram_abs.v top_props.v
+read -formal pe_decode.v pe_regfile.v pe_alu.v pe_watchdog.v pe_crc.v pe_edge_sync.v pe_lane.v pe_sync2.v pe_fifo.v pe_pktbuf.v pe_trig.v pe_latmon.v pe_imem.v host_loader.v pe_core.v project.v sram_abs.v top_props.v
 prep -flatten -top top_props
 
 [files]
@@ -19,6 +19,7 @@ prep -flatten -top top_props
 ../src/pe_lane.v
 ../src/pe_sync2.v
 ../src/pe_fifo.v
+../src/pe_pktbuf.v
 ../src/pe_trig.v
 ../src/pe_latmon.v
 ../src/pe_imem.v

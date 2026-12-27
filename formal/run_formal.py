@@ -44,6 +44,10 @@ class Result:
 
 MUTANTS: tuple[Mutant, ...] = (
     Mutant("fifo", "pe_fifo.v", "push && !full;", "push;"),
+    Mutant("pktbuf", "pe_pktbuf.v", "(stored != BYTES)", "1'b1"),
+    Mutant("pktbuf", "pe_pktbuf.v", "wr_ptr[0] ? 16'hFF00 : 16'h00FF", "16'hFFFF"),
+    Mutant("pktbuf", "pe_pktbuf.v", "(rd_ptr == LAST) ? 11'd0 :", ""),
+    Mutant("pktbuf", "pe_pktbuf.v", "may_read && !write", "!write"),
     Mutant("watchdog", "pe_watchdog.v", "armed && (count == 17'd0);", "(count == 17'd0);"),
     Mutant("latmon", "pe_latmon.v", "(sample < min_lat)", "(sample > min_lat)"),
     Mutant("crc", "pe_crc.v", "(msb ^ step_bit)", "msb"),
@@ -52,7 +56,9 @@ MUTANTS: tuple[Mutant, ...] = (
     Mutant("lane", "pe_lane.v", "(exec_ok && (opcode == PE_OP_TRIG) && instr[10]) ||", ""),
     Mutant("lane", "pe_lane.v", "npc = jmp_take ? f_imm8 : (pc + 8'd1);", "npc = f_imm8;"),
     Mutant("lane", "pe_lane.v", "fifo_go && !fifo_pull && !rx_full", "fifo_go && !fifo_pull"),
-    Mutant("host_loader", "host_loader.v", "rx_pop  <= !(byte_in[0] ? rx_empty1 : rx_empty0);", "rx_pop  <= 1'b1;"),
+    Mutant("host_loader", "host_loader.v", "rx_pop  <= !pop_empty;", "rx_pop  <= 1'b1;"),
+    Mutant("host_loader", "host_loader.v", "burst_live <= !pop_empty;", "burst_live <= 1'b1;"),
+    Mutant("host_loader", "host_loader.v", "sck_rise && (bit_cnt == 3'd0)", "sck_rise"),
     Mutant("top", "pe_core.v", "if (!core_rst_n || host_sel) begin", "if (!core_rst_n) begin"),
     Mutant("top", "pe_core.v", "ena ? {pin_oe1, pin_oe0} : 8'd0", "{pin_oe1, pin_oe0}"),
 )

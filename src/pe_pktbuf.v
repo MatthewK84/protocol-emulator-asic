@@ -180,7 +180,8 @@ module pe_pktbuf (
       assert (rd_ptr <= LAST);
       assert (!(reading && out_valid));
       // The pointers and the count must always tell the same story.
-      assert ((wr_ptr == rd_ptr + stored) || (wr_ptr + BYTES == rd_ptr + stored));
+      assert (({1'b0, wr_ptr} == {1'b0, rd_ptr} + {1'b0, stored}) ||
+              ({1'b0, wr_ptr} + {1'b0, BYTES} == {1'b0, rd_ptr} + {1'b0, stored}));
     end
     if (f_past_valid && $past(rst_n) && rst_n && $past(out_valid && !out_ready && !clear)) begin
       assert (out_valid);

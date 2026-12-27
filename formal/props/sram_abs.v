@@ -16,7 +16,7 @@ module RM_IHPSG13_1P_256x16_c2_bm_bist (
   reg [15:0] word;
   reg [7:0]  last;
   always @(posedge A_CLK) begin
-    if (A_MEN && A_WEN && (A_ADDR == track)) word <= A_DIN;
+    if (A_MEN && A_WEN && (A_ADDR == track)) word <= (word & ~A_BM) | (A_DIN & A_BM);
     if (A_MEN && A_REN) begin
       last   <= A_ADDR;
       A_DOUT <= (A_ADDR == track) ? word : other;
