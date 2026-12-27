@@ -311,7 +311,8 @@ MUTATION CAUGHT
 
 ## What was not run
 
-- Vivado synthesis or implementation on the Zybo Z7-20
+- Vivado synthesis or implementation on the Zybo Z7-20, or any run on the board.
+  `fpga/zybo-z7-20/` holds the build, and CI only simulates its wrapper
 - Physical RP2350 demo-board hardware bench test
 - Yosys EQY equivalence check (`Yosys.EQY` was gated off in the LibreLane run)
 

@@ -1,32 +1,128 @@
-# Zybo Z7-20 pre-silicon plan
+# Zybo Z7-20 loopback build
 
-Target board: Digilent Zybo Z7-20, XC7Z020-1CLG400C.
+Runs the unmodified chip RTL on a Digilent Zybo Z7-20 (`xc7z020clg400-1`). The two
+SRAM macros become block RAM and nothing else in `src/` changes. After power-up
+the board loads six programs over the host SPI port, reads every word back, runs
+them through jumper wires, and shows the verdict on an LED.
 
-This note is a verification plan only. No Vivado synthesis, implementation, or
-timing numbers have been produced in this repository.
+**Status: not run on hardware.** No Vivado report or board result exists in this
+repository yet. What has been checked: the wrapper passes in simulation, fails when
+a jumper is missing, and has no pin that two drivers fight over; the pins match
+Digilent's master XDC; Yosys maps it to 7-series cells with no errors.
 
-## Intent
+## You need
 
-Map `tt_um_matthewk84_dual_pin_cpu` onto the Zynq PL so the same host protocol
-and example programs can be exercised before the Tiny Tapeout shuttle.
+- Vivado with Zynq-7000 support. The free edition covers this part.
+- `python3` on the path that Vivado sees.
+- Two male-to-male jumper wires for the Pmod sockets.
+- Optional: a logic analyzer.
 
-## Suggested pin mapping
+## Build and load
 
-- PL clock: board 125 MHz oscillator divided down to the same period used in
-  RTL simulation until a closed timing report exists.
-- Reset: BTN0, active-low after inversion, matching `rst_n`.
-- Host SPI: four Pmod pins for SCK, CS_N, MOSI, MISO, plus RUN.
-- Protocol pins: eight Pmod pins for `uio[7:0]`.
-- Status LEDs: `L0_HALTED`, `L1_HALTED`, `TRIG_ANY`.
+```sh
+cd fpga/zybo-z7-20
+vivado -mode batch -source build.tcl -tclargs 60        # or 33
+vivado -mode batch -source program.tcl -tclargs 60
+python3 report.py build/60
+```
 
-## Checks to run later
+The script stops before the bitstream if timing fails. An FPGA is slower than the
+ASIC in some paths, so if 60 MHz fails, build 33 and use that in the next command
+too. Set JP5 to JTAG and JP6 to match your power source.
 
-1. Behavioral simulation of the wrapper with the existing cocotb vectors.
-2. Vivado synthesis and implementation. Record LUT/FF counts and WNS only from
-   the tool report.
-3. ILA capture of a UART TX frame and an SPI mode-0 transfer against a logic
-   analyzer or the PS.
-4. Power-down analogue: hold the design in reset, reload IMEM, and confirm the
-   same program still runs.
+## Wire it
 
-Do not treat this file as evidence that those FPGA runs have already passed.
+Power the board off first. Use Pmod JE only: it is the one PL port with 200 ohm
+series resistors, so a wiring slip will not short two drivers.
+
+| Wire | Signals | Used by |
+| --- | --- | --- |
+| JE1 to JE7 | `uio[0]` to `uio[4]` | UART, wire frame |
+| JE2 to JE3 | `uio[1]` to `uio[2]` | SPI MOSI to MISO |
+
+JE pins 1 to 4 are `uio[3:0]` and pins 7 to 10 are `uio[7:4]`. Pins 5 and 11 are
+ground, and 6 and 12 are 3.3 V. Never connect a 5 V signal.
+
+## Run it
+
+Set SW0 and SW1 down, then press BTN0. The test takes about 6 ms.
+
+| LD6 | Meaning |
+| --- | --- |
+| Blue | Running |
+| Green | All six passed |
+| Red | Failed; LD0 to LD3 show the test number in binary |
+
+| Test | Program | Checks |
+| --- | --- | --- |
+| 1 | `uart_loop` | Lane 0 `uart_tx` to lane 1 `uart_rx`, bytes `00 FF A7 55` |
+| 2 to 5 | `spi_mode0` to `spi_mode3` | MOSI looped to MISO, bytes `C3 5A` |
+| 6 | `wire_frame` | Two good frames accepted, three bad ones rejected |
+
+Checklist:
+
+- [ ] Wired: LD6 goes green.
+- [ ] Remove JE1-JE7 and press BTN0: red, LEDs show 1.
+- [ ] Refit it, remove JE2-JE3, press BTN0: red, LEDs show 2.
+- [ ] Refit both and raise SW1: the test repeats and LD6 stays green. LD0 to LD3
+      count every 1024 passes. Any failure stops the run and turns LD6 red.
+- [ ] Save a logic analyzer capture of JE1 to JE4 during a run.
+
+The two removals matter. They show that green depends on real pins.
+
+## Capture traces
+
+- **Logic analyzer:** probe JE1 to JE4 and a ground pin. At 60 MHz a UART bit is
+  16 clocks (267 ns), so sample at 100 MS/s or faster.
+- **ILA:** build with `-tclargs 60 ila`, load, then open `build/60/zybo_top.ltx` in
+  the Vivado hardware manager. Trigger on `uio_oe != 0`. It holds 4096 clocks.
+
+## Drive it from a real SPI host
+
+Raise SW0 to hand the host port to Pmod JB. LD6 turns blue, and LD0 to LD3 show
+READY, L0_HALTED, L1_HALTED, and TRIG_ANY. JB has **no** series protection: 3.3 V
+signals only, and connect ground first.
+
+| JB pin | Signal | Direction |
+| --- | --- | --- |
+| 1 | `HOST_CS_N` | in |
+| 2 | `HOST_MOSI` | in |
+| 3 | `HOST_MISO` | out |
+| 4 | `HOST_SCK` | in |
+| 7 | `HOST_RUN` | in |
+| 8 | `HOST_STEP` | in |
+| 9 | `EXT_TRIG` | in |
+| 10 | `HOST_READY` | out |
+
+Keep SCK at or below 6 MHz with the 60 MHz build, or 3.3 MHz with the 33 MHz build.
+This mode is the better evidence, because the host clock is then unrelated to the
+chip clock.
+
+## What a pass does and does not show
+
+It shows that the RTL runs from real pins, and in JB mode that it accepts an
+unsynchronized host. In the self-test the drivers and receivers share one clock. No
+FPGA result says anything about ASIC timing, SRAM behavior, or power-up state.
+
+## Record results
+
+Paste the output of `report.py` here together with the Vivado version, the date,
+and the commit. The script copies numbers from Vivado's reports and exits with an
+error if one is missing.
+
+| Item | Result |
+| --- | --- |
+| Commit, Vivado version, date | not run |
+| `report.py` table | not run |
+| Checklist above | not run |
+
+## Without Vivado
+
+```sh
+python3 sim/run_sim.py          # wired, and with each jumper missing
+python3 check.py Zybo-Z7-Master.xdc   # the argument is optional
+```
+
+Pin numbers come from Digilent's `Zybo-Z7-Master.xdc` and from Table 16.1 of the Zybo
+Z7 reference manual. The 125 MHz clock comes from the Ethernet PHY and stops while
+the PHY is in reset, so the design holds `eth_rst_b` high.

@@ -11,6 +11,7 @@ test/sim_build
 __pycache__/
 test/results*.xml
 test/output/
+fpga/*/build/
 test/gate_level_netlist.v
 toolchain/target
 formal/*/

@@ -79,6 +79,20 @@ jobs:
           name: bench
           path: test/output/bench.*
 
+  fpga_wrapper:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install Icarus
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+
+      - name: Pins, ports, and loopback simulation
+        run: |
+          python3 fpga/zybo-z7-20/check.py
+          python3 fpga/zybo-z7-20/sim/run_sim.py
+
   lint:
     runs-on: ubuntu-26.04
     steps:
