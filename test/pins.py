@@ -13,10 +13,11 @@ from test import ROOT, Host, pulse_reset
 async def boot(dut, program: str) -> Host:
     """Reset, then load a program through the host port. SRAM keeps old words."""
     await pulse_reset(dut)
-    host = Host(dut, gap=3)
+    host = Host(dut, gap=1)  # writes work at one clock per SCK phase
     text = (ROOT / "programs" / program).read_text(encoding="utf-8")
     for addr, token in enumerate(text.split()):
         await host.write_imem_word(addr, int(token, 16))
+    host.gap = 3
     return host
 
 

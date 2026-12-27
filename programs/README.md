@@ -33,7 +33,7 @@ another clock scales every rate.
 
 | Program | Clocks per bit | Rate | Words, lane 0 + lane 1 (128 each) |
 | --- | ---: | ---: | ---: |
-| `usb_ls.s` | 40 | 1.5 Mbps, exact | 106 + 79 |
+| `usb_ls.s` | 40 | 1.5 Mbps, exact | 110 + 79 |
 | `jtag_idcode.s` | 35 per TCK | 1.71 MHz TCK | 64 + 89 |
 | `eth_10baset.s` | 40 | 1.5 Mbps, not 10 | 97 + 69 |
 | `eth_10baset_rx.s` | 6 | 10 Mbps | 83 + 0 |
@@ -61,17 +61,17 @@ What it does not do: answer a packet by itself. A device must reply within 6.5 t
 times, and here the host processor makes that decision over SPI, so this is a packet
 generator and checker, not a USB device.
 
-Wiring, before this goes near a real bus:
+Wiring, before this goes near a real bus ([circuit and BOM](../hardware/pmod/README.md)):
 
 - **Use a USB transceiver.** Low speed needs 75 to 300 ns edges, and the chip's outputs
-  are much faster. D- also moves one clock (16.7 ns) after D+, so each transition
+  are much faster. Lane 0 `P2` is its active-low output enable. D- also moves one clock (16.7 ns) after D+, so each transition
   passes through SE0 or SE1 for that long.
 - **3.3 V only.** The data lines swing 0 to 3.3 V. VBUS is 5 V. Never connect VBUS, or
   anything pulled up to it, to a chip pin: the inputs are not 5 V tolerant, and current
   through their clamp diodes can destroy the chip and the demo board.
 - **Pull-up:** a low-speed device pulls **D-** to 3.3 V through 1.5 kΩ. On D+ it would
   announce full speed. Never pull up to 5 V. Hosts have 15 kΩ to ground on both lines.
-- **Series resistors:** fit the value the transceiver's datasheet asks for, next to it.
+- **Series resistors:** 33 Ω 1 % in each line, next to the transceiver (TUSB1106 datasheet).
 - **ESD:** put a low-capacitance USB protection array at the connector, before the resistors.
 
 ### JTAG

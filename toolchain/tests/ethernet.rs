@@ -199,6 +199,17 @@ fn monitor_checks_frames_at_ten_megabits() {
 }
 
 #[test]
+fn monitor_works_when_the_receiver_idles_high() {
+    // RS-485 style receivers output a one on a quiet line.
+    let mut line = vec![true; 40];
+    for _ in 0..3 {
+        line.extend(manchester(&with_fcs(&arp_request())));
+        line.extend([true; 192]);
+    }
+    assert_eq!(monitor(&line, 3000, 0), [GOOD, 64, 0].repeat(3));
+}
+
+#[test]
 fn monitor_accepts_any_phase_and_twice_the_clock_tolerance() {
     let data: Vec<u8> = (0..1514).map(|i| (i * 89) as u8).collect();
     let halves = manchester(&with_fcs(&data));

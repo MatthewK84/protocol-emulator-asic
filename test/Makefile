@@ -49,6 +49,10 @@ TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
 COCOTB_TEST_MODULES = test,test_regressions,test_crc,test_protocols
+ifneq ($(GATES),yes)
+# Loads and reads back a whole image over SPI: too long for the gate-level run.
+COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_loader
+endif
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim

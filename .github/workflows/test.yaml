@@ -35,6 +35,11 @@ jobs:
           make
           python -m cocotb_tools.check_results results.xml
 
+      - name: Demo-board loader on MicroPython
+        run: |
+          sudo apt-get install -y micropython
+          micropython host/selftest.py
+
       - name: Test Summary
         uses: test-summary/action@v2.6
         with:

@@ -1,5 +1,6 @@
 ; USB low-speed packets at 40 clocks per bit: 1.5 Mbps at 60 MHz.
-; P0 = D+, P1 = D-. Lane 0 sends packets, lane 1 receives them.
+; P0 = D+, P1 = D-. Lane 0 sends packets, lane 1 receives them. Lane 0 P2 is low
+; while a packet is on the wire, for a transceiver's active-low output enable.
 ; Idle (J) is D- high. See programs/README.md for the wiring a real bus needs.
 ;
 ; Lane 0 adds SYNC, NRZI, bit stuffing, the CRC, and the end of packet. Host sends
@@ -14,6 +15,8 @@
     set p1, 1
     oe p0, 1
     oe p1, 1
+    set p2, 1
+    oe p2, 1
 packet:
     ldi wdh, 0
     ldi wdl, 0          ; wait up to 65536 clocks for the next packet
@@ -22,6 +25,7 @@ packet:
     mov x, osr
     pull
     mov y, osr
+    set p2, 0
     mov acc, x
     jz eop              ; keep-alive
     ldi isr, 0x80       ; SYNC
@@ -105,6 +109,7 @@ eop:
     delay 78
     set p1, 1
     delay 40
+    set p2, 1
     jmp packet
 crcmore:
     djnz cnt, crchold

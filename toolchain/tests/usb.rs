@@ -166,6 +166,24 @@ fn handshakes_and_keep_alive() {
 }
 
 #[test]
+fn output_enable_covers_every_packet_and_nothing_else() {
+    let tx = [&header(0, 0)[..], &[ACK, 0, 2]].concat();
+    let c = loopback(&mut data_machine(), &tx, 3000);
+    let on: Vec<bool> = c.pins[8..].iter().map(|p| p & 4 == 0).collect();
+    let starts = on.windows(2).filter(|w| w[1] && !w[0]).count();
+    assert_eq!(starts, 2, "one packet and one keep-alive");
+    for (i, p) in c.pins[8..].iter().enumerate() {
+        assert!(
+            on[i] || line(*p) == b'J',
+            "clock {i}: bus state sent while off"
+        );
+    }
+    // Released a full bit after SE0, so the bus is driven back to idle first.
+    let end = on.windows(2).position(|w| w[0] && !w[1]).expect("end");
+    assert!(c.pins[8..][end - 38..=end].iter().all(|p| line(*p) == b'J'));
+}
+
+#[test]
 fn edges_stay_on_the_bit_grid() {
     let mut tx = header(64, 16).to_vec();
     tx.push(DATA0);
