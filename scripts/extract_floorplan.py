@@ -52,7 +52,7 @@ TEXTURES = ("active", "poly", "metal1", "metal2", "metal3", "metal4")
 
 BLOCKS: tuple[tuple[str, str], ...] = (
     ("lane0", "Lane 0"), ("lane1", "Lane 1"), ("crc", "CRC engines"),
-    ("fifo", "FIFOs"), ("host", "Host and shared"), ("sram", "Program SRAM"),
+    ("fifo", "Buffers and FIFOs"), ("host", "Host and shared"), ("sram", "Program SRAM"),
     ("other", "Clock and tie cells"),
 )
 
@@ -65,6 +65,7 @@ LANE_RULES: tuple[tuple[str, str], ...] = (
 )
 SHARED_RULES: tuple[tuple[str, str], ...] = (
     (r"u_core\.crc_(poly|init|xor|w|refin|refout)[01]\b", "crc"),
+    (r"u_core\.(u_)?[tr]xbuf", "fifo"),
     (r"u_core\.status_byte\[6\]", "lane0"),
     (r"u_core\.status_byte\[7\]", "lane1"),
     (r"(u_core|s_|io_s)", "host"),
@@ -129,7 +130,12 @@ def read_netlist(path: Path) -> dict[str, tuple[str, Pins]]:
 
 
 def macro_front(name: str, pins: Pins) -> Front:
-    """An SRAM address comes from its lane; its data and controls from the host."""
+    """A program address comes from its lane, and the rest of that memory from the host.
+
+    Everything around a packet buffer memory belongs to the buffer.
+    """
+    if "u_imem" not in name:
+        return [(net, "fifo") for _, value in pins for net in re.findall(r"[\w\\.\[\]]+", value)]
     lane = "lane0" if name.endswith("sram0") else "lane1"
     front: Front = []
     for pin, value in pins:
@@ -187,7 +193,7 @@ def assign_blocks(netlist: dict[str, tuple[str, Pins]]) -> dict[str, str]:
 
 def cell_block(cell: Placed, owner: dict[str, str]) -> str:
     if cell.master.startswith("RM_"):
-        return "sram"
+        return "sram" if "u_imem" in cell.name else "fifo"
     if is_support(cell.name, cell.master):
         return "other"
     if cell.name not in owner:

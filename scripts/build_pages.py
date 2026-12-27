@@ -48,7 +48,7 @@ MODULE_ROLES = {
     "pe_latmon.v": "Counts cycles from trigger 0 rising to trigger 1 rising.",
     "pe_lane.v": "One cycle-exact pin engine. Rule 4 exception for the execute case.",
     "host_loader.v": "Mode-0 MSB-first SPI host loader. Illegal opcodes set sticky fault.",
-    "pe_core.v": "Program memory, host loader, trigger bus, FIFOs, cycle counter, two lanes.",
+    "pe_core.v": "Program memory, host loader, trigger bus, FIFOs, packet buffers, cycle counter, two lanes.",
 }
 
 ISA_FIELDS = {
@@ -136,6 +136,12 @@ HOST_PAYLOAD = {
     "WR_CRC": "lane, field, 4 data bytes",
     "WR_EDGE": "lane, config byte",
     "RD_FAULT": "returns fault sticky bits",
+    "TX_BURST": "lane, then TX bytes until CS_N rises",
+    "RX_BURST": "lane, then one RX byte per byte clocked",
+    "BUF_CFG": "control, start level; empties both packet buffers",
+    "RD_LEVEL": "0 for TX or 1 for RX, then two data bytes",
+    "WR_IMEM_LANE": "lane, addr, data_hi, data_lo",
+    "RD_IMEM_LANE": "lane, addr, then two data bytes",
 }
 
 PROGRAM_PURPOSE = {

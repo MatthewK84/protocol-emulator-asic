@@ -13,6 +13,8 @@
 
 const CELL_HEIGHT = 7;
 const SRAM_HEIGHT = 12;
+/** Anything wider than this, in um, is a memory. */
+const MACRO_WIDTH = 100;
 const GRID_LINE = 1.6;
 const LABEL_BIN = 130;
 
@@ -87,12 +89,14 @@ function dieParts(plan) {
 function blockParts(plan, cells) {
   return plan.blocks.map((block, index) => {
     const mine = cells.filter((cell) => cell.block === index);
-    const height = block.key === "sram" ? SRAM_HEIGHT : CELL_HEIGHT;
-    const flat = mine.flatMap((c) => [c.x, c.y, 0, c.w, c.h, height]);
+    const heightOf = (/** @type {Cell} */ cell) => (cell.w > MACRO_WIDTH ? SRAM_HEIGHT : CELL_HEIGHT);
+    const height = Math.max(...mine.map(heightOf));
+    const memories = mine.filter((c) => c.w > MACRO_WIDTH);
+    const flat = mine.flatMap((c) => [c.x, c.y, 0, c.w, c.h, heightOf(c)]);
     return part({
       key: block.key, name: block.name, token: `--block-${block.key}`, labeled: block.key !== "other",
       detail: `${Math.round(block.area_um2).toLocaleString("en-US")} µm²`,
-      at: [...busiest(mine), height],
+      at: [...busiest(memories.length > 0 ? memories : mine), height],
       count: mine.length, instances: new Float32Array(flat),
     });
   });

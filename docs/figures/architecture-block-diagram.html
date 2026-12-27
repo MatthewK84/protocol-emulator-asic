@@ -22,7 +22,7 @@
 <body>
   <main class="fig">
     <h1>Architecture</h1>
-    <p class="sub">Two identical lanes, each a small processor with its own program memory and four pins. Colors match the floorplan.</p>
+    <p class="sub">Two identical lanes, each a small processor with its own program memory and four pins. Each packet buffer can serve either lane.</p>
     <div class="stage" id="stage">
       <svg viewBox="0 0 1128 600" width="1128" height="600">
         <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="var(--text-muted)"/></marker></defs>
@@ -31,9 +31,11 @@
         <b>Host loader</b>SPI target, mode 0<br><br>Writes the programs, CRC setup and bytes to send<br><br>Reads back received bytes, status, faults and timestamps<br><br>Starts, stops and single-steps the lanes
         <p class="mono" style="position:absolute;bottom:4px;margin:0 0 8px;font-size:14px;line-height:1.6">HOST_SCK<br>HOST_CS_N<br>HOST_MOSI<br>HOST_MISO<br>HOST_RUN<br>HOST_STEP</p>
       </div>
+      <div class="box" style="left:12px;top:312px;width:164px;height:58px;padding:8px 11px;--mark:var(--block-fifo)"><b style="font-size:15px">TX packet buffer</b>1,536 bytes</div>
+      <div class="box" style="left:12px;top:378px;width:164px;height:58px;padding:8px 11px;--mark:var(--block-fifo)"><b style="font-size:15px">RX packet buffer</b>1,536 bytes</div>
       <div class="box" id="bus" style="left:262px;top:274px;width:714px;height:52px;padding:10px 18px;display:flex;gap:14px;align-items:baseline;--mark:var(--block-host)"><b>Trigger bus</b>4 lines. One lane, or EXT_TRIG, sets a line and the other lane wakes.</div>
     </div>
-    <p class="src">From src/pe_core.v, pe_lane.v and host_loader.v. Every input pin passes a two-flop synchronizer first. The frame timer pe_latmon exists only in simulation: nothing on the chip reads it, so synthesis removes it.</p>
+    <p class="src">Colors match the floorplan. From src/pe_core.v, pe_lane.v, pe_pktbuf.v and host_loader.v. Every input pin passes a two-flop synchronizer first. The frame timer pe_latmon exists only in simulation: nothing on the chip reads it, so synthesis removes it.</p>
   </main>
   <script type="module">
     import { byId, done } from "./figure.js";

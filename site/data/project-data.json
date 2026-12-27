@@ -110,7 +110,7 @@
     {
       "file": "src/pe_core.v",
       "lines": 354,
-      "role": "Program memory, host loader, trigger bus, FIFOs, cycle counter, two lanes."
+      "role": "Program memory, host loader, trigger bus, FIFOs, packet buffers, cycle counter, two lanes."
     }
   ],
   "pins": [
@@ -703,37 +703,37 @@
     {
       "opcode": "0xF",
       "name": "TX_BURST",
-      "payload": "",
+      "payload": "lane, then TX bytes until CS_N rises",
       "source": "src/pe_host.vh"
     },
     {
       "opcode": "0x10",
       "name": "RX_BURST",
-      "payload": "",
+      "payload": "lane, then one RX byte per byte clocked",
       "source": "src/pe_host.vh"
     },
     {
       "opcode": "0x11",
       "name": "BUF_CFG",
-      "payload": "",
+      "payload": "control, start level; empties both packet buffers",
       "source": "src/pe_host.vh"
     },
     {
       "opcode": "0x12",
       "name": "RD_LEVEL",
-      "payload": "",
+      "payload": "0 for TX or 1 for RX, then two data bytes",
       "source": "src/pe_host.vh"
     },
     {
       "opcode": "0x13",
       "name": "WR_IMEM_LANE",
-      "payload": "",
+      "payload": "lane, addr, data_hi, data_lo",
       "source": "src/pe_host.vh"
     },
     {
       "opcode": "0x14",
       "name": "RD_IMEM_LANE",
-      "payload": "",
+      "payload": "lane, addr, then two data bytes",
       "source": "src/pe_host.vh"
     }
   ],
