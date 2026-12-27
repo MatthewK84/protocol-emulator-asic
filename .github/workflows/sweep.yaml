@@ -1,0 +1,56 @@
+name: clock-sweep
+# Harden the current RTL at several clock periods in parallel and print the
+# post-route timing of each. Pushing a change to this file re-runs the sweep.
+on:
+  push:
+    paths:
+      - .github/workflows/sweep.yaml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harden:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        period: ["25", "20", "16.67"]
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Set clock period
+        env:
+          PERIOD: ${{ matrix.period }}
+        run: |
+          sed -i -E "s/^(  \"CLOCK_PERIOD\": )[0-9.]+,/\1${PERIOD},/" src/config.json
+          grep -n '"CLOCK_PERIOD"' src/config.json
+
+      # The action's own artifact names collide between matrix jobs, so its
+      # upload step can fail after a good harden. The report step decides.
+      - name: Build GDS
+        uses: TinyTapeout/tt-gds-action@ttihp27a
+        continue-on-error: true
+        with:
+          pdk: ihp-sg13cmos5l
+
+      - name: Timing report
+        run: python3 scripts/timing_report.py runs/wokwi/final/metrics.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-${{ matrix.period }}
+          path: |
+            runs/wokwi/final/metrics.*
+            runs/wokwi/*/*.rpt
+            runs/wokwi/*-stapostpnr/**
+            runs/wokwi/*/flow.log
+            runs/wokwi/*magic*/reports/**
+          if-no-files-found: warn
