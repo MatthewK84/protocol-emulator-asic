@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Architecture</title>
+  <link rel="stylesheet" href="../../site/styles/tokens.css">
+  <link rel="stylesheet" href="figure.css">
+  <style>
+    .stage { position: relative; height: 600px; }
+    .stage > svg { position: absolute; inset: 0; }
+    .box { position: absolute; padding: 11px 14px; border: 1px solid var(--border-strong); border-top: 4px solid var(--mark); border-radius: 3px; background: var(--bg-raised); font-size: 15px; line-height: 1.35; color: var(--text-secondary); }
+    .box b { display: block; margin-bottom: 2px; color: var(--text-primary); font-size: 17px; font-weight: 650; }
+    .lane { position: absolute; left: 262px; width: 714px; height: 256px; border: 1px solid var(--border); border-left: 4px solid var(--mark); border-radius: 4px; background: var(--bg-panel); padding: 12px 18px; font-size: 19px; font-weight: 700; }
+    .lane span { margin-left: 10px; color: var(--text-muted); font-size: 15px; font-weight: 400; }
+    .pins { position: absolute; left: 1026px; width: 102px; }
+    .pins div { margin-bottom: 8px; padding: 7px 0; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--bg-raised); text-align: center; font: 15px var(--mono); }
+    .pins p { margin: 0 0 8px; color: var(--text-secondary); font-size: 15px; text-align: center; }
+    .flow { stroke: var(--text-muted); stroke-width: 1.6; fill: none; marker-end: url(#tip); }
+    .both { marker-start: url(#tip); }
+  </style>
+</head>
+<body>
+  <main class="fig">
+    <h1>Architecture</h1>
+    <p class="sub">Two identical lanes, each a small processor with its own program memory and four pins. Colours match the floorplan.</p>
+    <div class="stage" id="stage">
+      <svg viewBox="0 0 1128 600" width="1128" height="600">
+        <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="var(--text-muted)"/></marker></defs>
+      </svg>
+      <div class="box" style="left:0;top:0;width:188px;height:600px;--mark:var(--block-host)">
+        <b>Host loader</b>SPI target, mode 0<br><br>Writes the programs, CRC setup and bytes to send<br><br>Reads back received bytes, status, faults and timestamps<br><br>Starts, stops and single-steps the lanes
+        <p class="mono" style="position:absolute;bottom:4px;margin:0 0 8px;font-size:14px;line-height:1.6">HOST_SCK<br>HOST_CS_N<br>HOST_MOSI<br>HOST_MISO<br>HOST_RUN<br>HOST_STEP</p>
+      </div>
+      <div class="box" id="bus" style="left:262px;top:274px;width:714px;height:52px;padding:10px 18px;display:flex;gap:14px;align-items:baseline;--mark:var(--block-host)"><b>Trigger bus</b>4 lines. One lane, or EXT_TRIG, sets a line and the other lane wakes.</div>
+    </div>
+    <p class="src">From src/pe_core.v, pe_lane.v and host_loader.v. Every input pin passes a two-flop synchronizer first. The frame timer pe_latmon exists only in simulation: nothing on the chip reads it, so synthesis removes it.</p>
+  </main>
+  <script type="module">
+    import { byId, done } from "./figure.js";
+
+    /** Boxes of one lane: left, top, width, height, block colour, title, text. */
+    const PARTS = [
+      [18, 48, 186, 74, "sram", "Program SRAM", "256 x 16 bit"],
+      [18, 132, 88, 106, "fifo", "TX FIFO", "4 bytes"],
+      [116, 132, 88, 106, "fifo", "RX FIFO", "4 bytes"],
+      [266, 48, 220, 190, "lane", "Execute", "20 instructions<br>8 registers, 8-bit ALU<br>delays exact to the clock<br>watchdog on every wait<br>16-bit timestamps"],
+      [530, 48, 166, 90, "crc", "CRC engine", "any polynomial,<br>1 to 32 bits"],
+      [530, 148, 166, 90, "lane", "Line codes", "NRZI, Manchester, bit stuffing"],
+    ];
+    const LANES = [["lane0", 0, "Lane 0", "starts at address 0", 0], ["lane1", 344, "Lane 1", "starts at address 128", 4]];
+
+    const stage = byId("stage");
+    const paths = [];
+    const both = ["M466 185H526", "M748 93H790", "M748 193H790", "M466 529H526", "M748 437H790", "M748 537H790", "M638 240V272", "M638 392V328"];
+    for (const [key, top, name, note, pin] of LANES) {
+      stage.insertAdjacentHTML("beforeend", `<section class="lane" style="top:${top}px;--mark:var(--block-${key})">${name}<span>${note}</span></section>`);
+      for (const [x, y, w, h, block, title, text] of PARTS) {
+        const mark = block === "lane" ? key : block;
+        stage.insertAdjacentHTML("beforeend", `<div class="box" style="left:${262 + x}px;top:${top + y}px;width:${w}px;height:${h}px;${w < 100 ? "padding:11px 9px;" : ""}--mark:var(--block-${mark})"><b style="${w < 100 ? "font-size:15px" : ""}">${title}</b>${text}</div>`);
+      }
+      const pads = [0, 1, 2, 3].map((i) => `<div>uio[${pin + i}]</div>`).join("");
+      stage.insertAdjacentHTML("beforeend", `<div class="pins" style="top:${top + 26}px"><p>${name} pins</p>${pads}</div>`);
+      paths.push(`M188 ${top + 85}H278`, `M466 ${top + 85}H526`);
+      both.push(`M188 ${top + 185}H276`, `M978 ${top + 143}H1022`);
+    }
+    stage.querySelector("svg").insertAdjacentHTML("beforeend", [...paths.map((d) => [d, "flow"]), ...both.map((d) => [d, "flow both"])]
+      .map(([d, cls]) => `<path class="${cls}" d="${d}"/>`).join(""));
+    stage.append(stage.querySelector("svg"));
+    done();
+  </script>
+</body>
+</html>

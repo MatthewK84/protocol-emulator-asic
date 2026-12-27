@@ -60,17 +60,13 @@ jobs:
           mkdir -p gds_artifacts gds_bundle
           gh run download "$RUN_ID" -n tt_submission -D gds_artifacts/tt_submission
           gh run download "$RUN_ID" -n gds_render -D gds_artifacts/gds_render
-          PDK=ihp-sg13cmos5l
-          if [ -f gds_artifacts/tt_submission/pdk.json ]; then
-            PDK=$(python3 -c 'import json; d=json.load(open("gds_artifacts/tt_submission/pdk.json")); print(d.get("PDK") or d.get("pdk") or "ihp-sg13cmos5l")')
-          fi
           gds=$(find gds_artifacts/tt_submission -name '*.gds' | head -n 1)
           oas=$(find gds_artifacts/tt_submission -name '*.oas' | head -n 1)
           if [ -n "$gds" ] && [ -n "$oas" ] && [ -f gds_artifacts/gds_render/gds_render.png ]; then
             cp "$gds" gds_bundle/tinytapeout.gds
             cp "$oas" gds_bundle/tinytapeout.oas
             cp gds_artifacts/gds_render/gds_render.png gds_bundle/gds_render.png
-            python3 scripts/build_pages.py --out _site --gds-dir gds_bundle --pdk "$PDK" --check
+            python3 scripts/build_pages.py --out _site --gds-dir gds_bundle --check
           else
             echo "GDS artifacts incomplete; keeping docs-only Pages tree."
           fi

@@ -16,25 +16,6 @@ triggers replace ad-hoc GPIO handshakes between those programs.
 
 ![Dual-Engine Pin CPU v2 architecture](images/architecture-block-diagram.png)
 
-```
-                 ui_in / host SPI
-                        |
-                   host_loader
-                        |
-              +---------+---------+
-              |   pe_imem 256x16  |
-              +----+---------+----+
-                   |         |
-               pe_lane0   pe_lane1
-               uio[3:0]   uio[7:4]
-                   |         |
-                   +----+----+
-                        |
-                     pe_trig
-                        |
-                     uo_out status
-```
-
 Each lane contains a register file, ALU, watchdog, CRC engine, edge-sync helper,
 and TX/RX FIFOs of depth 4.
 
@@ -83,7 +64,7 @@ Instruction word: `[15:11] opcode`, `[10:0] payload`.
 | 0x03 | OE | `[10:9]` pin, `[8]` output enable |
 | 0x04 | IN | `[10:9]` pin, `[8]` direction, shifts ISR |
 | 0x05 | WAIT | `[10:9]` mode, `[8:7]` pin, `[6]` polarity; timeout from WDH:WDL |
-| 0x06 | DELAY | `[7:0]` count, or `[9:8]` = 1 for X, 2 for `{Y,X}`; `[10]` enables side-set |
+| 0x06 | DELAY | `[10]`=0: `[7:0]` count, or `[9:8]` = 1 for X, 2 for `{Y,X}`. `[10]`=1: drive pin `[9:8]` to `[7]`, count `[6:0]` |
 | 0x07 | LDI | `[10:8]` register, `[7:0]` immediate |
 | 0x08 | MOV | `[10:8]` dest, `[7:5]` source |
 | 0x09 | ALU | `[10:8]` op, `[7:5]` register, `[4:0]` immediate |
@@ -91,7 +72,7 @@ Instruction word: `[15:11] opcode`, `[10:0] payload`.
 | 0x0B | DJNZ | `[10:8]` register, `[7:0]` address |
 | 0x0C | FIFO | `[10]` 0=PUSH ISR to RX, 1=PULL TX to OSR |
 | 0x0D | TRIG | `[10]` 0=set/clear, 1=wait; `[9:8]` id; `[7]` clear |
-| 0x0E | CRC | `[10:9]` init / step ACC / step pin / read |
+| 0x0E | CRC | `[10:9]` init / step ACC / step pin / read; `[8:7]` pin |
 | 0x0F | TSCAP | capture the 16-bit cycle counter |
 | 0x10 | SYNC | edge, NRZI, stuff, Manchester, majority helpers |
 | 0x11 | HALT | stop the lane |
@@ -270,8 +251,9 @@ macros are 56,254 um^2 of that. Area was never the limit:
 - **Host link.** `TX_PUSH` takes 24 SCK cycles per byte. That is 192 core clocks at the
   4-clock floor and 240 at the recommended 5.
 
-The spare area is left empty on purpose. The one addition with a measured use is a faster
-host path. A lane can send 10BASE-T at the full 10 Mbps
+About four fifths of the area is spare. The contest favors designs that make the most of it,
+so that space is a weakness of this version, not a feature. The addition with the clearest
+measured use is a faster host path. A lane can send 10BASE-T at the full 10 Mbps
 ([verification.md](verification.md#ethernet-transmit-at-10-mbps)), which takes one byte every
 48 clocks, and the host link is at least four times too slow for that. There are two ways to
 close the gap, and neither is built:

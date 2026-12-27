@@ -12,6 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
+SILICON = ROOT / "docs" / "silicon"
 DOCS_IMAGES = ROOT / "docs" / "images"
 PROGRAMS = ROOT / "programs"
 
@@ -24,6 +25,10 @@ PNGS = [
     "pinout-host-reload.png",
     "isa-encoding-map.png",
     "roadmap-submission-track.png",
+    "hero-banner.png",
+    "viewer-blocks.png",
+    "viewer-layers.png",
+    "viewer-closeup.png",
 ]
 
 MODULE_ROLES = {
@@ -42,7 +47,7 @@ MODULE_ROLES = {
     "pe_latmon.v": "Counts cycles from trigger 0 rising to trigger 1 rising.",
     "pe_lane.v": "One cycle-exact pin engine. Rule 4 exception for the execute case.",
     "host_loader.v": "Mode-0 MSB-first SPI host loader. Illegal opcodes set sticky fault.",
-    "pe_core.v": "Shared IMEM, host loader, trigger bus, FIFOs, cycle counter, two lanes.",
+    "pe_core.v": "Program memory, host loader, trigger bus, FIFOs, cycle counter, two lanes.",
 }
 
 ISA_FIELDS = {
@@ -440,54 +445,13 @@ def build_project_data() -> dict:
     }
 
 
-VIEWER_HTML = """<!DOCTYPE html>
-<html lang="en" data-theme="dark">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Tiny Tapeout 3D GDS viewer</title>
-  <style>
-    html, body { margin: 0; background: #0B0E12; color: #E3E7ED; font-family: system-ui, sans-serif; }
-    main { max-width: 720px; margin: 0 auto; padding: 24px 16px; }
-    a { color: #4C90F0; }
-    img { max-width: 100%; height: auto; border: 1px solid #2D3643; }
-    .btn { display: inline-block; margin: 8px 8px 0 0; padding: 8px 12px; border: 1px solid #2D3643; color: #E3E7ED; text-decoration: none; border-radius: 2px; background: #171D25; }
-  </style>
-</head>
-<body>
-  <main>
-    <h1>Tiny Tapeout 3D GDS viewer</h1>
-    <p>Redirecting to the Tiny Tapeout viewer for <code>tinytapeout.oas</code>.</p>
-    <p>
-      <a class="btn" id="viewer-link" href="https://gds-viewer.tinytapeout.com/">Open 3D viewer</a>
-      <a class="btn" href="../">Back to datasheet</a>
-      <a class="btn" href="../gds_render.png">gds_render.png</a>
-    </p>
-    <p><img src="../gds_render.png" alt="Hardened GDS render of Dual-Engine Pin CPU v2"></p>
-  </main>
-  <script>
-    (function () {
-      var pdk = "__PDK__";
-      var model = new URL("../tinytapeout.oas", location.href).href;
-      var url = "https://gds-viewer.tinytapeout.com/?pdk=" + encodeURIComponent(pdk) +
-        "&model=" + encodeURIComponent(model);
-      var link = document.getElementById("viewer-link");
-      if (link) link.href = url;
-      location.replace(url);
-    })();
-  </script>
-</body>
-</html>
-"""
-
-
 def copy_tree(src: Path, dst: Path) -> None:
     if dst.exists():
         shutil.rmtree(dst)
     shutil.copytree(src, dst)
 
 
-def assemble(out: Path, gds_dir: Path | None, pdk: str) -> None:
+def assemble(out: Path, gds_dir: Path | None) -> None:
     if out.exists():
         shutil.rmtree(out)
     shutil.copytree(SITE, out)
@@ -515,9 +479,7 @@ def assemble(out: Path, gds_dir: Path | None, pdk: str) -> None:
                 raise SystemExit(f"--gds-dir is missing {name}")
             shutil.copy2(src, out / name)
 
-    viewer = out / "viewer"
-    viewer.mkdir(parents=True, exist_ok=True)
-    (viewer / "index.html").write_text(VIEWER_HTML.replace("__PDK__", pdk), encoding="utf-8")
+    shutil.copytree(SILICON, out / "viewer" / "data")
 
 
 def check_links(out: Path) -> list[str]:
@@ -566,11 +528,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=ROOT / "_site")
     parser.add_argument("--gds-dir", type=Path, default=None)
-    parser.add_argument("--pdk", default="ihp-sg13cmos5l")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
 
-    assemble(args.out, args.gds_dir, args.pdk)
+    assemble(args.out, args.gds_dir)
     if args.check:
         errors = check_links(args.out)
         if errors:

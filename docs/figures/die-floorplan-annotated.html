@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <title>Annotated floorplan</title>
+  <link rel="stylesheet" href="../../site/styles/tokens.css">
+  <link rel="stylesheet" href="figure.css">
+  <style>
+    #plan { position: relative; margin: 34px 0 0 44px; width: 1084px; height: 446.8px; }
+    canvas { width: 100%; height: 100%; border: 1px solid var(--border-strong); }
+    #marks { position: absolute; inset: 0; }
+    #marks text { font-size: 14px; }
+    .tag { position: absolute; padding: 5px 10px; border: 1px solid var(--border-strong); border-left: 4px solid var(--mark); background: var(--bg-app); font-size: 16px; font-weight: 600; line-height: 1.3; white-space: nowrap; }
+    .tag small { display: block; color: var(--text-secondary); font-size: 14px; font-weight: 400; }
+    .bar { display: flex; gap: 2px; height: 30px; margin: 34px 0 14px; }
+    .bar i { border-radius: 2px; }
+    .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 28px; }
+    .key { display: grid; grid-template-columns: 12px 1fr auto; gap: 2px 10px; align-items: baseline; }
+    .key small { grid-column: 2 / 4; color: var(--text-muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main class="fig">
+    <h1>Annotated floorplan</h1>
+    <p class="sub">Every placed cell of the finished 8 x 4 tile layout, coloured by the registers it feeds</p>
+    <div id="plan"><canvas id="die" width="2168" height="894"></canvas><svg id="marks" viewBox="0 0 1084 446.8"></svg></div>
+    <div class="bar" id="bar"></div>
+    <div class="keys" id="keys"></div>
+    <p class="src" id="src"></p>
+  </main>
+  <script type="module">
+    import { byId, done, format, loadJson, tintedLayer, token } from "./figure.js";
+
+    const TAGS = [
+      { key: "lane0", x: 110, y: 78 }, { key: "lane1", x: 392, y: 92 }, { key: "crc", x: 338, y: 268 },
+      { key: "fifo", x: 6, y: 226 }, { key: "host", x: 92, y: 296 }, { key: "sram", x: 74, y: 388 },
+    ];
+    const DETAIL = {
+      lane0: "pins uio[3:0]", lane1: "pins uio[7:4]", crc: "one per lane", fifo: "four, 4 bytes each",
+      host: "loader, triggers, status", sram: "2 x 256 x 16 bit", other: "clock tree, tie, antenna",
+    };
+
+    const plan = await loadJson("../silicon/floorplan.json");
+    const harden = await loadJson("../harden.json");
+    const [dieW, dieH] = plan.die_um;
+    const scale = 2168 / dieW;
+    const context = byId("die").getContext("2d");
+    context.fillStyle = token("--bg-panel");
+    context.fillRect(0, 0, 2168, 894);
+    for (const [name, strength] of [["metal1", 0.13], ["metal3", 0.25], ["metal4", 0.3]]) {
+      context.drawImage(await tintedLayer(name, token("--text-muted"), strength), 0, 0, 2168, 894);
+    }
+    const raw = plan.cells_x100_y100_master_block;
+    for (let i = 0; i < raw.length; i += 4) {
+      const master = plan.masters[raw[i + 2]];
+      const block = plan.blocks[raw[i + 3]].key;
+      context.fillStyle = token(`--block-${block}`);
+      context.globalAlpha = block === "sram" ? 0.42 : 0.95;
+      context.fillRect(raw[i] / 100 * scale, 894 - (raw[i + 1] / 100 + master.h) * scale, master.w * scale - 0.6, master.h * scale - 0.8);
+    }
+    context.globalAlpha = 1;
+
+    const px = 1084 / dieW;
+    const lines = [];
+    for (let tile = 1; tile < 8; tile += 1) lines.push(`<line x1="${tile * 135.5}" y1="0" x2="${tile * 135.5}" y2="446.8"/>`);
+    for (let tile = 1; tile < 4; tile += 1) lines.push(`<line x1="0" y1="${tile * 111.7}" x2="1084" y2="${tile * 111.7}"/>`);
+    const across = [0, 500, 1000, 1500, dieW].map((um) => `<path d="M${um * px} -2v-6"/><text x="${um * px}" y="-14" text-anchor="middle">${format(um)}</text>`);
+    const up = [0, 200, 400, dieH].map((um) => `<path d="M-2 ${446.8 - um * px}h-6"/><text x="-12" y="${446.8 - um * px + 5}" text-anchor="end">${format(um)}</text>`);
+    byId("marks").innerHTML = `<g stroke="${token("--text-secondary")}" stroke-opacity="0.28" stroke-dasharray="3 5">${lines.join("")}</g>
+      <g stroke="${token("--text-muted")}" fill="none">${[...across, ...up].join("").replaceAll("<text", '<text stroke="none" style="fill:var(--text-muted)"')}</g>`;
+
+    for (const tag of TAGS) {
+      const block = plan.blocks.find((b) => b.key === tag.key);
+      byId("plan").insertAdjacentHTML("beforeend", `<div class="tag" style="left:${tag.x}px;top:${tag.y}px;--mark:var(--block-${tag.key})">${block.name}</div>`);
+    }
+    byId("plan").insertAdjacentHTML("beforeend", `<div class="tag" style="left:706px;top:190px;--mark:var(--border-strong)">Unused<small>fill and decoupling cells, ${format(100 - harden.active_pct, 1)} % of the placed area</small></div>`);
+
+    byId("bar").innerHTML = plan.blocks.map((b) => `<i style="flex:${b.area_um2};background:var(--block-${b.key})"></i>`).join("");
+    const total = plan.blocks.reduce((sum, b) => sum + b.area_um2, 0);
+    byId("keys").innerHTML = [...plan.blocks.map((b) => `<div class="key"><i class="swatch" style="background:var(--block-${b.key})"></i><span>${b.name}</span><span class="num">${format(b.area_um2 / total * 100, 1)} %</span><small>${format(b.area_um2)} µm², ${DETAIL[b.key]}</small></div>`),
+      `<div class="key"><i></i><b>In use</b><b class="num">100 %</b><small>${format(harden.active_area_um2)} µm² of ${format(harden.total_area_um2)}</small></div>`].join("");
+    byId("src").textContent = `Axes in µm. Drawn from the placement of commit ${plan.commit.slice(0, 7)}, gds run ${plan.run}. Grey background: metal 1, 3 and 4 of the same layout.`;
+    done();
+  </script>
+</body>
+</html>
