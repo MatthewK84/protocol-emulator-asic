@@ -14,7 +14,8 @@ module pe_core (
 );
   wire core_rst_n = rst_n && ena;
 
-  wire        imem_we;
+  wire [1:0]  imem_we;
+  wire        imem_rsel;
   wire [7:0]  imem_addr;
   wire [15:0] imem_wdata;
   wire [15:0] imem_rdata_h;
@@ -26,6 +27,7 @@ module pe_core (
   wire [7:0]  cfg_data;
   wire        tx_push, tx_lane;
   wire [7:0]  tx_data;
+  wire        tx_flush;
   wire        rx_pop, rx_lane;
   wire        start_pulse, halt_pulse, eng_rst_pulse;
   wire [1:0]  lane_mask;
@@ -69,10 +71,78 @@ module pe_core (
   reg        crc_refin0, crc_refout0, crc_refin1, crc_refout1;
   reg [7:0]  edge0, edge1;
 
+  // Packet buffers sit between the host and the FIFOs of the lane they serve.
+  // Off after reset: the host then reaches the FIFOs directly.
+  wire        buf_cfg_we;
+  wire [3:0]  buf_ctrl;     // {RX lane, RX on, TX lane, TX on}
+  wire [7:0]  buf_start;
+  reg         buf_clear, txb_on, txb_lane, rxb_on, rxb_lane, rxb_filled;
+  reg  [7:0]  txb_start;
+  wire        txb_ready, txb_valid, rxb_ready, rxb_valid;
+  wire [7:0]  txb_data, rxb_data;
+  wire [10:0] txb_level, rxb_level;
+  wire        txb0 = txb_on && !txb_lane;
+  wire        txb1 = txb_on &&  txb_lane;
+  wire        rxb0 = rxb_on && !rxb_lane;
+  wire        rxb1 = rxb_on &&  rxb_lane;
+
   wire host_tx_push0 = tx_push && !tx_lane;
   wire host_tx_push1 = tx_push &&  tx_lane;
   wire host_rx_pop0  = rx_pop && !rx_lane;
   wire host_rx_pop1  = rx_pop &&  rx_lane;
+
+  wire       tx0_push = txb0 ? (txb_valid && !tx0_full) : host_tx_push0;
+  wire       tx1_push = txb1 ? (txb_valid && !tx1_full) : host_tx_push1;
+  wire [7:0] tx0_din  = txb0 ? txb_data : tx_data;
+  wire [7:0] tx1_din  = txb1 ? txb_data : tx_data;
+  wire       rx0_pop  = rxb0 ? rxb_ready : host_rx_pop0;
+  wire       rx1_pop  = rxb1 ? rxb_ready : host_rx_pop1;
+  // What the host sees: the buffer when one is in the path, else the FIFO.
+  wire       host_tx_full0  = txb0 ? !txb_ready : tx0_full;
+  wire       host_tx_full1  = txb1 ? !txb_ready : tx1_full;
+  wire       host_rx_empty0 = rxb0 ? !rxb_valid : rx0_empty;
+  wire       host_rx_empty1 = rxb1 ? !rxb_valid : rx1_empty;
+  wire [7:0] host_rx_data0  = rxb0 ? rxb_data : rx0_rdata;
+  wire [7:0] host_rx_data1  = rxb1 ? rxb_data : rx1_rdata;
+
+  always @(posedge clk) begin
+    if (!core_rst_n) begin
+      buf_clear  <= 1'b0;
+      txb_on     <= 1'b0;
+      txb_lane   <= 1'b0;
+      rxb_on     <= 1'b0;
+      rxb_lane   <= 1'b0;
+      txb_start  <= 8'd0;
+      rxb_filled <= 1'b0;
+    end else begin
+      buf_clear <= buf_cfg_we;
+      if (buf_cfg_we) begin
+        {rxb_lane, rxb_on, txb_lane, txb_on} <= buf_ctrl;
+        txb_start  <= buf_start;
+        rxb_filled <= 1'b0;
+      end else if (rxb_on && !rxb_ready && !buf_clear && (rxb_lane ? rx1_full : rx0_full)) begin
+        // Buffer and FIFO are both full: from here the lane stalls or loses a byte.
+        rxb_filled <= 1'b1;
+      end
+    end
+  end
+
+  pe_pktbuf u_txbuf (
+      .clk(clk), .rst_n(core_rst_n), .clear(buf_clear), .enable(txb_on),
+      .start_level(txb_start), .flush(tx_flush),
+      .in_valid(tx_push && (tx_lane == txb_lane)), .in_data(tx_data), .in_ready(txb_ready),
+      .out_valid(txb_valid), .out_data(txb_data),
+      .out_ready(txb_lane ? !tx1_full : !tx0_full), .level(txb_level)
+  );
+
+  pe_pktbuf u_rxbuf (
+      .clk(clk), .rst_n(core_rst_n), .clear(buf_clear), .enable(rxb_on),
+      .start_level(8'd0), .flush(1'b0),
+      .in_valid(rxb_lane ? !rx1_empty : !rx0_empty),
+      .in_data(rxb_lane ? rx1_rdata : rx0_rdata), .in_ready(rxb_ready),
+      .out_valid(rxb_valid), .out_data(rxb_data),
+      .out_ready(rx_pop && (rx_lane == rxb_lane)), .level(rxb_level)
+  );
 
   always @(posedge clk) begin
     if (!core_rst_n) begin
@@ -148,28 +218,28 @@ module pe_core (
 
   pe_imem u_imem (
       .clk(clk), .rst_n(core_rst_n), .host_sel(host_sel),
-      .we(imem_we), .waddr(imem_addr),
+      .we(imem_we), .rsel_h(imem_rsel), .waddr(imem_addr),
       .wdata(imem_wdata), .raddr0(npc0), .raddr1(npc1), .raddr_h(imem_addr),
       .rdata0(ins0), .rdata1(ins1), .rdata_h(imem_rdata_h)
   );
 
   pe_fifo u_tx0 (
-      .clk(clk), .rst_n(core_rst_n), .push(host_tx_push0), .pop(tx0_pop),
-      .din(tx_data), .dout(tx0_rdata), .empty(tx0_empty), .full(tx0_full),
+      .clk(clk), .rst_n(core_rst_n), .push(tx0_push), .pop(tx0_pop),
+      .din(tx0_din), .dout(tx0_rdata), .empty(tx0_empty), .full(tx0_full),
       .level(tx0_lvl)
   );
   pe_fifo u_tx1 (
-      .clk(clk), .rst_n(core_rst_n), .push(host_tx_push1), .pop(tx1_pop),
-      .din(tx_data), .dout(tx1_rdata), .empty(tx1_empty), .full(tx1_full),
+      .clk(clk), .rst_n(core_rst_n), .push(tx1_push), .pop(tx1_pop),
+      .din(tx1_din), .dout(tx1_rdata), .empty(tx1_empty), .full(tx1_full),
       .level(tx1_lvl)
   );
   pe_fifo u_rx0 (
-      .clk(clk), .rst_n(core_rst_n), .push(rx0_push), .pop(host_rx_pop0),
+      .clk(clk), .rst_n(core_rst_n), .push(rx0_push), .pop(rx0_pop),
       .din(rx0_wdata), .dout(rx0_rdata), .empty(rx0_empty), .full(rx0_full),
       .level(rx0_lvl)
   );
   pe_fifo u_rx1 (
-      .clk(clk), .rst_n(core_rst_n), .push(rx1_push), .pop(host_rx_pop1),
+      .clk(clk), .rst_n(core_rst_n), .push(rx1_push), .pop(rx1_pop),
       .din(rx1_wdata), .dout(rx1_rdata), .empty(rx1_empty), .full(rx1_full),
       .level(rx1_lvl)
   );
@@ -230,30 +300,32 @@ module pe_core (
   );
 
   wire [7:0] status_byte = {tmo1, tmo0, host_fault | fault0 | fault1,
-                            !rx1_empty, !rx0_empty, halt1, halt0, host_ready};
+                            !host_rx_empty1, !host_rx_empty0, halt1, halt0, host_ready};
   wire [7:0] fault_byte = {4'd0, fault1, fault0, host_fault, 1'b0};
 
   host_loader u_host (
       .clk(clk), .rst_n(core_rst_n),
       .sck(ui_sync[0]), .cs_n(ui_sync[1]), .mosi(ui_sync[2]),
       .miso(host_miso), .ready(host_ready),
-      .imem_we(imem_we), .imem_addr(imem_addr), .imem_wdata(imem_wdata),
+      .imem_we(imem_we), .imem_rsel(imem_rsel), .imem_addr(imem_addr), .imem_wdata(imem_wdata),
       .imem_rdata(imem_rdata_h),
       .cfg_we(cfg_we), .cfg_lane(cfg_lane), .cfg_idx(cfg_idx), .cfg_data(cfg_data),
       .tx_push(tx_push), .tx_lane(tx_lane), .tx_data(tx_data),
-      .tx_full0(tx0_full), .tx_full1(tx1_full),
+      .tx_flush(tx_flush), .tx_full0(host_tx_full0), .tx_full1(host_tx_full1),
       .rx_pop(rx_pop), .rx_lane(rx_lane),
-      .rx_data0(rx0_rdata), .rx_data1(rx1_rdata),
-      .rx_empty0(rx0_empty), .rx_empty1(rx1_empty),
+      .rx_data0(host_rx_data0), .rx_data1(host_rx_data1),
+      .rx_empty0(host_rx_empty0), .rx_empty1(host_rx_empty1),
       .start_pulse(start_pulse), .halt_pulse(halt_pulse),
       .eng_rst_pulse(eng_rst_pulse), .lane_mask(lane_mask),
       .crc_we(crc_we), .crc_lane(crc_lane), .crc_field(crc_field), .crc_word(crc_word),
+      .buf_cfg_we(buf_cfg_we), .buf_ctrl(buf_ctrl), .buf_start(buf_start),
+      .tx_level(txb_level), .rx_level({rxb_filled, rxb_level}),
       .edge_we(edge_we), .edge_lane(edge_lane), .edge_cfg(edge_cfg_w),
       .status_byte(status_byte), .fault_byte(fault_byte),
       .ts0(ts0), .ts1(ts1), .sticky_fault(host_fault)
   );
 
-  assign uo_out  = ena ? {cycle_cnt[8], any_trig, !rx1_empty, !rx0_empty,
+  assign uo_out  = ena ? {cycle_cnt[8], any_trig, !host_rx_empty1, !host_rx_empty0,
                           halt1, halt0, host_ready, host_miso} : 8'd0;
   assign uio_out = ena ? {pin_out1, pin_out0} : 8'd0;
   assign uio_oe  = ena ? {pin_oe1, pin_oe0} : 8'd0;

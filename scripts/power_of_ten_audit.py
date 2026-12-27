@@ -53,7 +53,7 @@ WAIVERS = [
     {
         "file": "src/host_loader.v",
         "rule": "R4_LENGTH",
-        "symbol": "always@142",
+        "symbol": "always@159",
         "reason": (
             "SPI byte counter, command decoder, and response mux share one "
             "bounded host transaction state."

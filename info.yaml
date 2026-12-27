@@ -20,6 +20,7 @@ project:
     - "project.v"
     - "pe_sync2.v"
     - "pe_fifo.v"
+    - "pe_pktbuf.v"
     - "pe_watchdog.v"
     - "pe_alu.v"
     - "pe_crc.v"

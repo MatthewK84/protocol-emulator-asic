@@ -6,7 +6,7 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v pe_sync2.v pe_fifo.v pe_watchdog.v pe_alu.v pe_crc.v pe_edge_sync.v sram_bb.v pe_imem.v pe_decode.v pe_regfile.v pe_trig.v pe_latmon.v pe_lane.v host_loader.v pe_core.v
+PROJECT_SOURCES = project.v pe_sync2.v pe_fifo.v pe_pktbuf.v pe_watchdog.v pe_alu.v pe_crc.v pe_edge_sync.v sram_bb.v pe_imem.v pe_decode.v pe_regfile.v pe_trig.v pe_latmon.v pe_lane.v host_loader.v pe_core.v
 
 # Behavioural model of the IHP SRAM macro. SIM skips the blackbox in sram_bb.v.
 SRAM_MODEL = $(PWD)/sram_model/RM_IHPSG13_1P_256x16_c2_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
@@ -50,8 +50,8 @@ TOPLEVEL = tb
 # List test modules to run, separated by commas and without the .py suffix:
 COCOTB_TEST_MODULES = test,test_regressions,test_crc,test_protocols
 ifneq ($(GATES),yes)
-# Loads and reads back a whole image over SPI: too long for the gate-level run.
-COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_loader
+# Whole images and full-length frames over SPI: too long for the gate-level run.
+COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_loader,test_buffers
 endif
 
 # include cocotb's make rules to take care of the simulator setup

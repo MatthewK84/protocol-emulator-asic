@@ -5,6 +5,7 @@ mod common;
 use common::{drive, reflected_crc, Capture};
 use pe_toolchain::asm::assemble;
 use pe_toolchain::sim::Machine;
+use std::collections::VecDeque;
 
 const BIT: usize = 6;
 /// Clocks from a pin output to the lane reading it back: pad, then two synchronizer stages.
@@ -41,7 +42,7 @@ fn request(data: &[u8]) -> Vec<u8> {
 
 /// Send `tx` with P2 read back `delay` clocks late.
 fn send(tx: &[u8], clocks: usize, delay: usize) -> Capture {
-    let image = assemble(include_str!("eth_tx_10m.s")).expect("assembles");
+    let image = assemble(include_str!("../../programs/eth_tx_10m.s")).expect("assembles");
     let mut m = Machine::new(image.words);
     reflected_crc(&mut m, 32, 0xEDB8_8320, u32::MAX, 0xDEBB_20E3);
     m.start(1);
@@ -115,4 +116,58 @@ fn an_empty_fifo_drops_the_line_and_raises_the_flag() {
         let on = c.pins.iter().filter(|p| *p & 2 != 0).count();
         assert!(on < want, "{given}: a short frame must not look whole");
     }
+}
+
+/// Clocks per byte of a burst write at the SPI limit: 8 SCK periods of 8 clocks.
+const BURST_BYTE: usize = 64;
+/// Bytes loaded before a long frame may start. The rest arrive while it is sent.
+const HEAD_START: usize = 384;
+
+/// Send one frame through a deep byte queue that opens once `head_start` bytes wait in it.
+/// Returns the pins and the fullest the queue got.
+fn send_from_queue(tx: &[u8], head_start: usize) -> (Vec<u8>, usize) {
+    let image = assemble(include_str!("../../programs/eth_tx_10m.s")).expect("assembles");
+    let mut m = Machine::new(image.words);
+    reflected_crc(&mut m, 32, 0xEDB8_8320, u32::MAX, 0xDEBB_20E3);
+    m.start(1);
+    let mut queue: VecDeque<u8> = VecDeque::new();
+    let (mut open, mut peak) = (false, 0usize);
+    let mut pins = Vec::new();
+    for now in 0..tx.len() * (BURST_BYTE + 8 * BIT) + 2_000 {
+        if now % BURST_BYTE == 0 {
+            queue.extend(tx.get(now / BURST_BYTE));
+        }
+        open |= queue.len() >= head_start.min(tx.len());
+        peak = peak.max(queue.len());
+        let next = queue.front().copied().filter(|_| open);
+        if next.is_some_and(|byte| m.push_tx(0, byte).is_ok()) {
+            queue.pop_front();
+        }
+        let late = pins.len().checked_sub(NOMINAL).map_or(0, |i| pins[i]);
+        pins.push(m.lane[0].pin_out);
+        m.set_uio(late);
+        m.step();
+    }
+    (pins, peak)
+}
+
+#[test]
+fn a_burst_host_feeds_the_longest_frame_from_a_queue() {
+    for len in [60usize, 383, 384, 1514] {
+        let data = pattern(len);
+        let want = manchester(&data);
+        let (pins, peak) = send_from_queue(&request(&data), HEAD_START);
+        let start = pins.iter().position(|p| p & 2 != 0).expect("enable");
+        let level = |clock: usize| pins[start + clock] & 1 != 0;
+        let wrong = (0..want.len() * BIT / 2).find(|t| level(*t) != want[t / (BIT / 2)]);
+        assert_eq!(wrong, None, "{len}");
+        assert!(peak <= HEAD_START, "{len}: {peak}");
+    }
+}
+
+#[test]
+fn a_shorter_head_start_runs_dry() {
+    // Shows that the test above depends on the head start.
+    let (pins, _) = send_from_queue(&request(&pattern(1514)), HEAD_START - 32);
+    assert_eq!(pins.last().expect("pins") & 0xB, 8);
 }
