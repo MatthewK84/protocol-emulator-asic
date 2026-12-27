@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-ABC_SCRIPT: str = "scorr -F 2; pdr -T 120"
+ABC_SCRIPT: str = "scorr -F 2; write_aiger swept.aig; pdr -T 120"
 TIMEOUT_S: int = 300
 WORD: int = 16
 ADDR: int = 8
@@ -205,13 +205,32 @@ def unreset_registers(aag: Path) -> int:
     return sum(read(following) == UNKNOWN for _, following in latches)
 
 
+def swept_to_zero(aig: Path) -> bool:
+    """True if scorr alone reduced the miter output to constant 0, so no output can differ.
+
+    `pdr` has nothing left to do then, and what it prints depends on the ABC version.
+    """
+    if not aig.exists():
+        return False
+    lines: list[bytes] = aig.read_bytes().splitlines()
+    header: list[bytes] = lines[0].split() if lines else []
+    if len(header) < 6 or header[0] != b"aig":
+        raise ToolError(f"{aig.name}: not an AIGER file")
+    latches, outputs, ands = (int(token) for token in header[3:6])
+    return (latches, outputs, ands) == (0, 1, 0) and lines[1:2] == [b"0"]
+
+
 def decide(work: Path) -> tuple[bool | None, str]:
     """True if proved, False with a counterexample, None if ABC ran out of time."""
+    swept: Path = work / "swept.aig"
+    swept.unlink(missing_ok=True)
     done = subprocess.run(
-        ["yosys-abc", "-c", f"read {work}/top.aig; {ABC_SCRIPT}"],
+        ["yosys-abc", "-c", f"read top.aig; {ABC_SCRIPT}"],
         text=True, capture_output=True, timeout=TIMEOUT_S, cwd=work,
     )
     (work / "abc.log").write_text(done.stdout + done.stderr, encoding="utf-8")
+    if done.returncode == 0 and swept_to_zero(swept):
+        return True, "scorr"
     if "Property proved" in done.stdout:
         return True, "scorr + pdr"
     failed = re.search(r"asserted in frame (\d+)", done.stdout)

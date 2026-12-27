@@ -14,7 +14,7 @@ fails the run. The whole suite takes about two minutes on four cores.
 
 ## Per-module status
 
-Local run with Yosys 0.33:
+Local runs with Yosys 0.33 and 0.52:
 
 | Module | Method | Status | Notes |
 | --- | --- | --- | --- |
