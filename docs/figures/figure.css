@@ -1,4 +1,4 @@
-/* Shared look of every documentation figure. Colours come from site/styles/tokens.css. */
+/* Shared look of every documentation figure. Colors come from site/styles/tokens.css. */
 :root { --font: "Inter", var(--font-ui); --mono: "JetBrains Mono", var(--font-mono); }
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg-app); color: var(--text-primary); font: 16px/1.4 var(--font); }

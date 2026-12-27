@@ -100,7 +100,7 @@ SWD is not included. Its turnaround is `OE` on the data pin.
 SFD, Manchester coding, FCS, the end-of-frame level, the 96-bit gap, and link pulses.
 At 40 clocks per bit no commercial 10BASE-T device will talk to it.
 
-`eth_10baset_rx.s` runs at the real rate. It has 6 clocks per bit, resynchronises on
+`eth_10baset_rx.s` runs at the real rate. It has 6 clocks per bit, resynchronizes on
 every bit, and accepted a 1518-byte frame at every phase tested with the clock 333 ppm
 off either way. For each frame it reports the FCS verdict and the length, and it keeps up with
 minimum-size frames at the minimum gap. It does not report the frame's bytes.

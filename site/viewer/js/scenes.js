@@ -3,7 +3,7 @@
 /** @typedef {import("./math.js").Vec3} Vec3 */
 /** @typedef {import("./camera.js").Camera} Camera */
 /** @typedef {{key: string, name: string, detail: string, token: string, kind: "boxes" | "sheet", level: number,
- *   strength: number, at: Vec3, count: number, instances?: Float32Array, texture?: string, labelled: boolean}} Part */
+ *   strength: number, at: Vec3, count: number, instances?: Float32Array, texture?: string, labeled: boolean}} Part */
 /** @typedef {{key: string, title: string, note: string, size: [number, number], spread: {start: number, max: number} | null,
  *   camera: Camera, parts: Part[], pick: boolean}} Scene */
 /** @typedef {{die_um: [number, number], blocks: {key: string, name: string, cells: number, area_um2: number}[],
@@ -52,7 +52,7 @@ export function cellsOf(plan) {
 
 /** @param {Part} part fields that differ from the defaults @returns {Part} */
 const part = (fields) => ({
-  detail: "", kind: "boxes", level: 0, strength: 1, at: [0, 0, 0], count: 0, labelled: true, ...fields,
+  detail: "", kind: "boxes", level: 0, strength: 1, at: [0, 0, 0], count: 0, labeled: true, ...fields,
 });
 
 /** Middle of the cells in the busiest square of the die, so a label sits on its block. @param {Cell[]} cells @returns {[number, number]} */
@@ -78,8 +78,8 @@ function dieParts(plan) {
   const vertical = Array.from({ length: 9 }, (_, i) => [w * i / 8 - GRID_LINE / 2, 0, -0.5, GRID_LINE, h, 0.8]);
   const horizontal = Array.from({ length: 5 }, (_, i) => [0, h * i / 4 - GRID_LINE / 2, -0.5, w, GRID_LINE, 0.8]);
   return [
-    part({ key: "die", name: "Die", token: "--die-base", labelled: false, instances: new Float32Array([0, 0, -14, w, h, 13.4]), count: 1 }),
-    part({ key: "grid", name: "8 x 4 tiles", token: "--die-grid", labelled: false, instances: new Float32Array([...vertical, ...horizontal].flat()), count: 14 }),
+    part({ key: "die", name: "Die", token: "--die-base", labeled: false, instances: new Float32Array([0, 0, -14, w, h, 13.4]), count: 1 }),
+    part({ key: "grid", name: "8 x 4 tiles", token: "--die-grid", labeled: false, instances: new Float32Array([...vertical, ...horizontal].flat()), count: 14 }),
   ];
 }
 
@@ -90,7 +90,7 @@ function blockParts(plan, cells) {
     const height = block.key === "sram" ? SRAM_HEIGHT : CELL_HEIGHT;
     const flat = mine.flatMap((c) => [c.x, c.y, 0, c.w, c.h, height]);
     return part({
-      key: block.key, name: block.name, token: `--block-${block.key}`, labelled: block.key !== "other",
+      key: block.key, name: block.name, token: `--block-${block.key}`, labeled: block.key !== "other",
       detail: `${Math.round(block.area_um2).toLocaleString("en-US")} µm²`,
       at: [...busiest(mine), height],
       count: mine.length, instances: new Float32Array(flat),
@@ -103,7 +103,7 @@ export function blocksScene(plan, cells) {
   const [w, h] = plan.die_um;
   return {
     key: "blocks", title: "Blocks", size: plan.die_um, spread: null, pick: true,
-    note: "Every placed cell, coloured by the registers it feeds. Fill cells are left out. Cell height is drawn for clarity.",
+    note: "Every placed cell, colored by the registers it feeds. Fill cells are left out. Cell height is drawn for clarity.",
     camera: { yaw: -20, pitch: 46, distance: 2950, target: [w * 0.49, h * 0.45, 0] },
     parts: [...dieParts(plan), ...blockParts(plan, cells)],
   };
@@ -112,7 +112,7 @@ export function blocksScene(plan, cells) {
 /** @param {Floorplan} plan @param {Cell[]} cells @returns {Scene} */
 export function layersScene(plan, cells) {
   const [w, h] = plan.die_um;
-  const blocks = blockParts(plan, cells).map((p) => ({ ...p, labelled: false }));
+  const blocks = blockParts(plan, cells).map((p) => ({ ...p, labeled: false }));
   const sheets = SHEET_LAYERS.map((layer, i) => part({
     key: layer.key, name: LAYER_NAMES[layer.key], detail: layer.detail, token: `--layer-${layer.key}`,
     kind: "sheet", level: i + 1, strength: layer.strength, texture: layer.key, at: [0, 0, 0], count: 1,
@@ -132,11 +132,11 @@ export function closeupScene(closeup) {
     const [bottom, thickness] = CLOSEUP_LEVELS[key];
     const flat = boxes.flatMap(([x, y, bw, bh]) => [x / 1000, y / 1000, bottom, bw / 1000, bh / 1000, thickness]);
     return part({
-      key, name: LAYER_NAMES[key], token: `--layer-${key}`, level: i, labelled: false,
+      key, name: LAYER_NAMES[key], token: `--layer-${key}`, level: i, labeled: false,
       detail: `${boxes.length.toLocaleString("en-US")} boxes`, count: boxes.length, instances: new Float32Array(flat),
     });
   });
-  const slab = part({ key: "die", name: "Silicon", token: "--die-base", labelled: false, count: 1,
+  const slab = part({ key: "die", name: "Silicon", token: "--die-base", labeled: false, count: 1,
     instances: new Float32Array([0, 0, -1.2, w, h, 1.2]) });
   return {
     key: "closeup", title: "Close-up", size: closeup.size_um, spread: { start: 0, max: 2 }, pick: false,

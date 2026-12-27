@@ -107,7 +107,7 @@ so the transceiver sees SE0 or its "illegal" both-high input for 16.7 ns at each
   `eth_10baset_rx.s`, which receives on lane 0 and never sends.
 - **Termination** across A and B: JP6 fits 120 Ω for RS-485 or 100 Ω for Ethernet.
 - **T1** receive winding: cable pair (RJ45 pins 3 and 6) on one side, A and B on the
-  other, centre tap to ground through 10 nF. Pin numbers †.
+  other, center tap to ground through 10 nF. Pin numbers †.
 - This is a listening experiment. An RS-485 receiver has no 10BASE-T squelch or
   filter, so noise on a quiet line can look like data. The transmit pair stays open:
   this board does not make a compliant 10BASE-T transmitter.

@@ -75,7 +75,7 @@ fn sampled(c: &Capture, halves: usize) -> Vec<bool> {
 
 #[test]
 fn published_check_value_goes_out_as_the_fcs() {
-    // CRC-32 of "123456789" is CBF43926 in every catalogue. Low byte goes first.
+    // CRC-32 of "123456789" is CBF43926 in every catalog. Low byte goes first.
     let frame = [b"123456789".as_slice(), &[0x26, 0x39, 0xF4, 0xCB]].concat();
     let c = loopback(&request(b"123456789"), 12_000);
     let want = manchester(&frame);

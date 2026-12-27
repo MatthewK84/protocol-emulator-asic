@@ -7,7 +7,7 @@
 
 // Black-box declaration of the IHP SRAM macro, for synthesis and linting.
 // The layout comes from the PDK (MACROS in src/config.json). Simulation uses
-// the IHP behavioural model in test/sram_model instead, so this file is skipped
+// the IHP behavioral model in test/sram_model instead, so this file is skipped
 // when SIM is defined.
 `ifndef SIM
 /* verilator lint_off UNDRIVEN */

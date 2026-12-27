@@ -41,6 +41,6 @@ matching proof to fail. A proof that survives fails the run.
   reads unconstrained. That covers all 256 words, but not SRAM timing.
 - Two-state proofs do not cover metastability, X propagation, or gate timing.
 - These jobs do not prove that a protocol program is correct. cocotb,
-  co-simulation, and the fuzzer cover behaviour.
+  co-simulation, and the fuzzer cover behavior.
 
 Equivalence between `src/` and Hardcaml is separate: see `equiv/README.md`.

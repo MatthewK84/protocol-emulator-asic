@@ -446,7 +446,7 @@
   }
 
   function countdown() {
-    var end = Date.parse("2027-01-19T11:59:00Z"); // 18 Jan 2027 23:59 AoE = 19 Jan 11:59 UTC
+    var end = Date.parse("2027-01-19T11:59:00Z"); // Jan 18, 2027 23:59 AoE = Jan 19 11:59 UTC
     var now = Date.now();
     var el = $("countdown");
     if (!el) return;

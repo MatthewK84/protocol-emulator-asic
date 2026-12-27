@@ -23,7 +23,7 @@
   <script type="module">
     import { byId, done } from "./figure.js";
 
-    const STAGES = [["Silicon", "ok", "✓ Done", ["#1 two lanes", "#11 60 MHz", "#12 layout data"]], ["Framing", "ok", "✓ Done", ["#2 cut-through", "#3 CRC, #4 format", "#5 jitter bench"]], ["Checking", "ok", "✓ Done", ["#6 to #8 Hardcaml", "#9 fuzzer", "#10 proofs", "#18 code rules"]], ["Protocols", "ok", "✓ Done", ["#13 USB", "#14 Ethernet", "#15 JTAG"]], ["Hardware", "caution", "! Written, not run", ["#16 Zybo build", "#17 RP2350 loader", "#17 Pmod design"]], ["Submission", "accent", "○ Open", ["#19 final package", "18 January 2027", "11:59 pm AoE"]]];
+    const STAGES = [["Silicon", "ok", "✓ Done", ["#1 two lanes", "#11 60 MHz", "#12 layout data"]], ["Framing", "ok", "✓ Done", ["#2 cut-through", "#3 CRC, #4 format", "#5 jitter bench"]], ["Checking", "ok", "✓ Done", ["#6 to #8 Hardcaml", "#9 fuzzer", "#10 proofs", "#18 code rules"]], ["Protocols", "ok", "✓ Done", ["#13 USB", "#14 Ethernet", "#15 JTAG"]], ["Hardware", "caution", "! Written, not run", ["#16 Zybo build", "#17 RP2350 loader", "#17 Pmod design"]], ["Submission", "accent", "○ Open", ["#19 final package", "January 18, 2027", "11:59 pm AoE"]]];
     const LEFT = [["Zybo Z7-20", "Build in Vivado and run the loopback on the board"], ["Pmod", "Capture, build and test the outside circuits"], ["Submission", "Hand in issue #19 before the deadline"], ["Demo board", "Run the RP2350 loader once chips come back"]];
     const mark = (state) => (state === "accent" ? "var(--accent)" : `var(--status-${state})`);
     byId("track").innerHTML = STAGES.map(([name, state, label, items]) => `<div class="stage" style="--mark:${mark(state)}"><b>${name}</b><em>${label}</em>${items.join("<br>")}</div>`).join("");

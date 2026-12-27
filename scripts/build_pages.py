@@ -353,7 +353,7 @@ def build_project_data() -> dict:
         "clock_period_ns": harden["clock_period_ns"],
         "tiles": info["project"].get("tiles"),
         "id_magic": id_magic,
-        "deadline": "18 January 2027, 23:59 AoE",
+        "deadline": "January 18, 2027, 23:59 AoE",
         "repo": "https://github.com/MatthewK84/protocol-emulator-asic",
         "pages": "https://matthewk84.github.io/protocol-emulator-asic/",
         "viewer": "https://matthewk84.github.io/protocol-emulator-asic/viewer/",

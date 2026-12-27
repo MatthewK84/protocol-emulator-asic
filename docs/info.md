@@ -24,7 +24,7 @@ https://matthewk84.github.io/protocol-emulator-asic/viewer/
 
 ![Clean die render of the hardened Dual-Engine Pin CPU v2](images/die-render-clean.png)
 
-![Annotated floorplan: every placed cell coloured by design block](images/die-floorplan-annotated.png)
+![Annotated floorplan: every placed cell colored by design block](images/die-floorplan-annotated.png)
 
 ## How to test
 

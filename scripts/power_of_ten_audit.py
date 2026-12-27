@@ -87,7 +87,7 @@ WAIVERS = [
         "symbol": "`ifndef SIM",
         "reason": (
             "Black-box SRAM declaration is compiled for synthesis/lint and "
-            "skipped when SIM selects the IHP behavioural model."
+            "skipped when SIM selects the IHP behavioral model."
         ),
         "issue": ISSUE,
     },
