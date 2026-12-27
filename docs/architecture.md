@@ -212,7 +212,7 @@ Every remaining violation is on an SRAM macro pin:
 - Slew: one address pin (0.893 ns against a 0.595 ns limit) and write-data pins (up to
   0.741 ns). Only the host drives write data, over many clocks. The address pin's delay is
   inside the setup slack above.
-- Capacitance: four data outputs of the lane-0 macro, up to 0.102 pF against a 0.064 pF
+- Capacitance: four data outputs of the lane-0 macro, up to 0.103 pF against a 0.064 pF
   limit. The timing tool extrapolates past the macro's table there, so treat the lane-0
   fetch path as the least certain number in this report.
 

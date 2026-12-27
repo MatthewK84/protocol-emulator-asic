@@ -50,11 +50,11 @@ hardware and the submission itself (#19).
 | Item | Status |
 | --- | --- |
 | Clock | 60 MHz. `CLOCK_PERIOD` 16.66 ns, 0 setup and 0 hold violations in all three corners |
-| Worst slack | Setup +@SETUP@ ns (slow corner), hold +@HOLD@ ns (fast corner) |
+| Worst slack | Setup +2.19 ns (slow corner), hold +0.13 ns (fast corner) |
 | GDS | LibreLane flow complete, 0 routing errors, LVS match |
 | Tiny Tapeout precheck | Passed, including the full KLayout DRC |
-| Gate-level simulation | `@GL@` on the hardened netlist |
-| Active area | @AREA@ um^2 (@PCT@ % of the placed area) |
+| Gate-level simulation | `TESTS=33 PASS=33 FAIL=0 SKIP=0` on the hardened netlist |
+| Active area | 243,244 um^2 (20.3 % of the placed area) |
 | Cut-through framing | Zero cycles of jitter; SOF to EOF 44 clocks, 733 ns |
 | Formal | 9 of 9 property sets proved by unbounded induction; 12 of 12 deliberate RTL bugs caught |
 | Hardcaml and Rust models | Match the RTL on every clock of all 24 programs and in constrained-random fuzzing |
@@ -66,8 +66,8 @@ hardware and the submission itself (#19).
 The harden finished with warnings that do not block it: slew and capacitance limits on
 SRAM macro pins, 46 Magic overlaps from the SRAM abstract, and unset `VSRC_LOC_FILES` /
 `PNR_SDC_FILE` / `SIGNOFF_SDC_FILE`. [Architecture](docs/architecture.md#slew-and-capacitance)
-explains each one. Numbers come from commit `@COMMIT@`, run
-[@RUN@](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/@RUN@), and
+explains each one. Numbers come from commit `9edcf0b`, run
+[52123513527](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52123513527), and
 are in [docs/harden.json](docs/harden.json).
 
 ![Post-fill area and LibreLane tool frequency estimates](docs/images/silicon-metrics-area-timing.png)

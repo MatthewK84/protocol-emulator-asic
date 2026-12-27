@@ -4,23 +4,31 @@
 
 ## Tiny Tapeout CI on the hardened commit
 
-Workflow run [@RUN@](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/@RUN@)
-hardened commit `@COMMIT@` with `CLOCK_PERIOD` 16.66 ns, LibreLane 3.1.0, and the
+Workflow run [52123513527](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52123513527)
+hardened commit `9edcf0b` with `CLOCK_PERIOD` 16.66 ns, LibreLane 3.1.0, and the
 `ihp-sg13cmos5l` PDK. [harden.json](harden.json) holds the numbers;
 `scripts/harden_summary.py` wrote it from the run's `GDS_logs` artifact.
 
 | Job | Duration | Result |
 | --- | --- | --- |
-@JOBS@
+| `gds` | 24m56s | Flow complete |
+| `precheck` | 6m55s | Precheck passed |
+| `gl_test` | 18m15s | `TESTS=33 PASS=33 FAIL=0 SKIP=0` |
+| `viewer` | 0m09s | GitHub Pages deploy succeeded |
 
 | Post-route check | Slow, 1.08 V 125 C | Typical, 1.20 V 25 C | Fast, 1.32 V -40 C |
 | --- | ---: | ---: | ---: |
-@CORNERS@
+| Worst setup slack | +2.192 ns | +7.678 ns | +9.419 ns |
+| Worst hold slack | +0.653 ns | +0.315 ns | +0.128 ns |
+| Setup violations | 0 | 0 | 0 |
+| Hold violations | 0 | 0 | 0 |
+| Max slew violations | 17 | 3 | 0 |
+| Max capacitance violations | 4 | 4 | 4 |
 
 - Detailed routing: 0 errors. LVS: circuits match. Antenna: 0 violations.
-- Area without fill: @AREA@ um^2, @PCT@ % of the placed and filled area.
-- IR drop, typical corner: worst @VPWR@ V on VPWR and @VGND@ V on VGND, @POWER@ W total.
-- Tool frequency estimates, not claims: @FMAX@ MHz (slow / typical / fast).
+- Area without fill: 243,244 um^2, 20.3 % of the placed and filled area.
+- IR drop, typical corner: worst 1.61e-04 V on VPWR and 1.48e-04 V on VGND, 5.65e-03 W total.
+- Tool frequency estimates, not claims: 69.12 / 111.33 / 172.63 MHz (slow / typical / fast).
 
 [architecture.md](architecture.md#clock) has the clock sweep, the slew and capacitance
 sweep, and what each remaining violation is.
@@ -31,14 +39,14 @@ CI runs all of these on every push, except where noted.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| cocotb on RTL | `cd test && make` | @RTL@ |
-| cocotb on the netlist | `gds` workflow, `gl_test` job | `@GL@` |
+| cocotb on RTL | `cd test && make` | 34 of 34 pass |
+| cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=33 PASS=33 FAIL=0 SKIP=0` |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 9 of 9 proved, unbounded; 12 of 12 mutants caught |
-| Differential co-simulation | `python3 scripts/diff_cosim.py` | @COSIM@ |
+| Differential co-simulation | `python3 scripts/diff_cosim.py` | 24 programs, 914188 cycles, no mismatch |
 | Fuzzing | `python3 scripts/fuzz.py --seed 1 --cases 400` | No mismatch, 93 of 93 coverage bins; new seed every night |
 | Hardcaml equivalence | `python3 formal/equiv/run_equiv.py` | 8 modules proved, 3 bounded |
-| Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | @RUST@ |
+| Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | 39 tests pass, no warnings |
 | Lint | `iverilog -g2005 -Wall`, `verilator --lint-only -Wall` | Clean |
 | Power of Ten audit | `python3 scripts/power_of_ten_audit.py` | No unwaived violation |
 | Zybo wrapper | `fpga_wrapper` job in `test.yaml` | Simulation passes; Vivado not run |
@@ -48,12 +56,12 @@ CI runs all of these on every push, except where noted.
 
 LibreLane finished with these warnings:
 
-- Max slew @SLEW@ (slow / typical / fast) and max capacitance @CAP@ in each corner, all on
-  SRAM macro pins, plus @FANOUT@ max-fanout violations.
-- @OVER@ Magic illegal overlaps, from the SRAM LEF obstruction band.
+- Max slew 17 / 3 / 0 (slow / typical / fast) and max capacitance 4 in each corner, all on
+  SRAM macro pins, plus 7 max-fanout violations.
+- 46 Magic illegal overlaps, from the SRAM LEF obstruction band.
 - `VSRC_LOC_FILES`, `PNR_SDC_FILE`, and `SIGNOFF_SDC_FILE` are unset, so LibreLane uses its
   own supply locations and constraints file.
-- `GeneratePDN` reports @PGV@ power-grid violations early on. The later
+- `GeneratePDN` reports 13971 power-grid violations early on. The later
   IR-drop step reports both nets fully connected, and LVS matches.
 - KLayout and Magic DRC are off inside LibreLane. Precheck runs the full KLayout DRC.
 
@@ -149,7 +157,7 @@ Captured fault-injection trace:
 MISMATCH cycle=41 signal=uo_out expected=0xe actual=0xf instr=0x0000 program=crc_frame seed=1
 ```
 
-A local run of all 24 programs compared @COSIMCYC@ cycles with 100% pin and
+A local run of all 24 programs compared 914188 cycles with 100% pin and
 architectural agreement between `src/`, Hardcaml, and the Rust model.
 
 The Rust model is checked on every program and every clock. The testbench writes
