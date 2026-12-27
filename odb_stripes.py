@@ -258,7 +258,7 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
         return b.yMin() <= ylo + full_tol and b.yMax() >= yhi - full_tol
 
     def xkey(b):
-        return int(((b.xMin() + b.xMax()) // 2) // (0.01 * dbu))   # stripe centre, 0.01 um bins
+        return int(((b.xMin() + b.xMax()) // 2) // (0.01 * dbu))   # stripe center, 0.01 um bins
 
     def tidy(net_name, swire, bpin, rails):
         """Leave exactly one full-height stripe box (and one pin box) per
@@ -381,16 +381,16 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
                     else:
                         vdd_rest.add(c)
 
-        def centre(c):
+        def center(c):
             return (c[0] + c[1]) // 2
 
         band_lo = band_hi = None
         if vdd_full:
-            band_lo = min(centre(c) for c in vdd_full) - band_margin
-            band_hi = max(centre(c) for c in vdd_full) + band_margin
+            band_lo = min(center(c) for c in vdd_full) - band_margin
+            band_hi = max(center(c) for c in vdd_full) + band_margin
 
         def region_of(c):
-            x = centre(c)
+            x = center(c)
             if band_lo is None or x < band_lo:
                 return "array L"
             return "band" if x <= band_hi else "array R"
@@ -413,18 +413,18 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
                     if c not in chosen[nn] and (region is None or r == region) and clear(c, nn)]
 
         def partnered(c, nn):
-            return any(abs(centre(o) - centre(c)) <= pair_gap for o in chosen[other_of[nn]])
+            return any(abs(center(o) - center(c)) <= pair_gap for o in chosen[other_of[nn]])
 
         def pairs(r):
             return sum(1 for c in chosen["VPWR"] if cols["VPWR"][c] == r and partnered(c, "VPWR"))
 
         def where(c):
-            return f"x={centre(c)/dbu:.2f} um ({cols['VPWR'].get(c) or cols['VGND'].get(c)})"
+            return f"x={center(c)/dbu:.2f} um ({cols['VPWR'].get(c) or cols['VGND'].get(c)})"
 
         # 1. every tile stripe crossing the footprint moves onto the nearest free column
         n_grid = {}
         for nn in ("VPWR", "VGND"):
-            targets = sorted(set(centre((b.xMin(), b.xMax())) for b in grid[nn]
+            targets = sorted(set(center((b.xMin(), b.xMax())) for b in grid[nn]
                                  if b.xMax() > ib.xMin() and b.xMin() < ib.xMax()))
             n_grid[nn] = len(targets)
             for tx in targets:
@@ -432,9 +432,9 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
                 if not cands:
                     print(f"[WARNING] {inst.getName()}: no free {nn} column for the stripe at x={tx/dbu:.2f}")
                     continue
-                c = min(cands, key=lambda c: abs(centre(c) - tx))
+                c = min(cands, key=lambda c: abs(center(c) - tx))
                 chosen[nn].append(c)
-                shift = (centre(c) - tx) / dbu
+                shift = (center(c) - tx) / dbu
                 if abs(shift) > 0.05:
                     print(f"[INFO] {inst.getName()}: {nn} stripe at x={tx/dbu:.2f} moved {shift:+.2f} um onto a column")
 
@@ -451,9 +451,9 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
                         print(f"[WARNING] {inst.getName()}: no free {other} column in the {r} to pair with the "
                               f"{nn} stripe at {where(c)}")
                         continue
-                    same = [centre(e) for e in chosen[other] if cols[other][e] == r]
-                    o = min(cands, key=lambda o: (abs(centre(o) - centre(c)),
-                                                  -min((abs(centre(o) - x) for x in same), default=0)))
+                    same = [center(e) for e in chosen[other] if cols[other][e] == r]
+                    o = min(cands, key=lambda o: (abs(center(o) - center(c)),
+                                                  -min((abs(center(o) - x) for x in same), default=0)))
                     chosen[other].append(o)
                     print(f"[INFO] {inst.getName()}: {other} stripe added at {where(o)} to pair with the {nn} stripe at {where(c)}")
 
@@ -466,8 +466,8 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
                 if not cands:
                     print(f"[WARNING] {inst.getName()}: the band has only {pairs('band')} VPWR/VGND pair(s) and no free VPWR column")
                     break
-                have = [centre(c) for c in chosen["VPWR"] if cols["VPWR"][c] == "band"]
-                c = max(cands, key=lambda c: (min((abs(centre(c) - x) for x in have), default=0), -centre(c)))
+                have = [center(c) for c in chosen["VPWR"] if cols["VPWR"][c] == "band"]
+                c = max(cands, key=lambda c: (min((abs(center(c) - x) for x in have), default=0), -center(c)))
                 chosen["VPWR"].append(c)
                 print(f"[INFO] {inst.getName()}: VPWR stripe added at {where(c)} so the band has two pairs")
                 complete_pairs()
@@ -478,7 +478,7 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
         if sram_all_columns:
             added = {"VPWR": 0, "VGND": 0}
             for nn in ("VPWR", "VGND"):
-                for c in sorted(free(nn), key=centre):
+                for c in sorted(free(nn), key=center):
                     chosen[nn].append(c)
                     added[nn] += 1
             print(f"[INFO] {inst.getName()}: all-columns: +{added['VPWR']} VPWR / +{added['VGND']} VGND "
@@ -495,11 +495,11 @@ def extend(reader, layer, sram_layer, clearance_um, stack_pitch, pin_face_margin
             col_pitch = int(5.62 * dbu)
             tol = int(1.0 * dbu)
             for r in ("array L", "array R"):
-                vps = sorted((c for c, rr in cols["VPWR"].items() if rr == r), key=centre)
-                vgs = sorted((c for c, rr in cols["VGND"].items() if rr == r), key=centre)
+                vps = sorted((c for c, rr in cols["VPWR"].items() if rr == r), key=center)
+                vgs = sorted((c for c, rr in cols["VGND"].items() if rr == r), key=center)
                 locs = []
                 for c in vps:
-                    right = [g for g in vgs if abs(centre(g) - centre(c) - col_pitch) <= tol]
+                    right = [g for g in vgs if abs(center(g) - center(c) - col_pitch) <= tol]
                     if right:
                         locs.append((c, right[0]))
                 if not locs:

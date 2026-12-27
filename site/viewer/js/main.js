@@ -23,7 +23,7 @@ function element(id) {
   return found;
 }
 
-/** @param {string} token @returns {[number, number, number]} colour token as 0..1 channels */
+/** @param {string} token @returns {[number, number, number]} color token as 0..1 channels */
 function color(token) {
   const text = getComputedStyle(document.documentElement).getPropertyValue(token).trim().slice(1);
   return /** @type {[number, number, number]} */ ([0, 2, 4].map((i) => parseInt(text.slice(i, i + 2), 16) / 255));
@@ -95,7 +95,7 @@ function separate(points) {
 
 /** @param {View} view @param {Float32Array} matrix @param {HTMLElement} host @param {HTMLCanvasElement} canvas */
 function placeLabels(view, matrix, host, canvas) {
-  const shown = view.scene.parts.filter((p) => p.labelled && !view.hidden.has(p.key));
+  const shown = view.scene.parts.filter((p) => p.labeled && !view.hidden.has(p.key));
   const points = shown.map((p) => project(matrix, [p.at[0], p.at[1], p.at[2] + liftOf(view, p)], canvas.clientWidth, canvas.clientHeight));
   const spots = separate(points);
   const nodes = shown.map((p, i) => {

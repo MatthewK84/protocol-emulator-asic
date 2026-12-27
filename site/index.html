@@ -41,11 +41,11 @@
           </div>
           <div class="panel">
             <h3>Jane Street alignment</h3>
-            <p>The contest asks for a protocol emulator, not a fixed UART/SPI/I2C peripheral. This design keeps framing cycle-exact in software, measures zero-jitter cut-through paths, and checks the RTL against independent Hardcaml and Rust models. Deadline: 18 January 2027, 23:59 AoE. Countdown: <span id="countdown" class="mono">computing</span>.</p>
+            <p>The contest asks for a protocol emulator, not a fixed UART/SPI/I2C peripheral. This design keeps framing cycle-exact in software, measures zero-jitter cut-through paths, and checks the RTL against independent Hardcaml and Rust models. Deadline: January 18, 2027, 23:59 AoE. Countdown: <span id="countdown" class="mono">computing</span>.</p>
           </div>
           <figure class="figure">
             <img src="assets/images/die-floorplan-annotated.png" alt="Annotated floorplan of the Dual-Engine Pin CPU v2 die" data-zoom>
-            <figcaption>Every placed cell of the finished layout, coloured by the registers it feeds. The grey area is fill and decoupling cells.</figcaption>
+            <figcaption>Every placed cell of the finished layout, colored by the registers it feeds. The gray area is fill and decoupling cells.</figcaption>
           </figure>
         </section>
 
@@ -74,7 +74,7 @@
           <div class="table-wrap"><table id="ir-table"></table></div>
           <div class="panel">
             <h3>SRAM PSM workaround</h3>
-            <p>LibreLane 3.1.0 treats the SRAM LEF Metal4 obstruction as metal. Project.SramPsmView cuts that obstruction to the GDS Metal4 for the IR-drop step only. Project.SramPsmRestore puts the PDK masters back afterwards. Project.ExtendPowerStripes follows the Tiny Tapeout CMOS5L SRAM example.</p>
+            <p>LibreLane 3.1.0 treats the SRAM LEF Metal4 obstruction as metal. Project.SramPsmView cuts that obstruction to the GDS Metal4 for the IR-drop step only. Project.SramPsmRestore puts the PDK masters back afterward. Project.ExtendPowerStripes follows the Tiny Tapeout CMOS5L SRAM example.</p>
           </div>
           <h3>Non-blocking warnings</h3>
           <p>LibreLane still printed Flow complete. These warnings did not fail the flow.</p>
@@ -245,7 +245,7 @@ cargo test</pre>
           <h2>Roadmap</h2>
           <figure class="figure">
             <img src="assets/images/roadmap-submission-track.png" alt="Submission milestone track" data-zoom>
-            <figcaption>Issues #1 through #18, what is left, and the 18 January 2027 23:59 AoE deadline.</figcaption>
+            <figcaption>Issues #1 through #18, what is left, and the January 18, 2027 23:59 AoE deadline.</figcaption>
           </figure>
           <div class="toolbar" id="road-filters"></div>
           <div class="table-wrap"><table id="road-table"></table></div>

@@ -8,7 +8,7 @@ TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
 PROJECT_SOURCES = project.v pe_sync2.v pe_fifo.v pe_watchdog.v pe_alu.v pe_crc.v pe_edge_sync.v sram_bb.v pe_imem.v pe_decode.v pe_regfile.v pe_trig.v pe_latmon.v pe_lane.v host_loader.v pe_core.v
 
-# Behavioural model of the IHP SRAM macro. SIM skips the blackbox in sram_bb.v.
+# Behavioral model of the IHP SRAM macro. SIM skips the blackbox in sram_bb.v.
 SRAM_MODEL = $(PWD)/sram_model/RM_IHPSG13_1P_256x16_c2_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
 VERILOG_SOURCES += $(SRAM_MODEL)
 COMPILE_ARGS += -DFUNCTIONAL -DSIM

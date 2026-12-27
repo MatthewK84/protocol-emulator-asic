@@ -2,7 +2,7 @@
 // Block RAM stand-in for the IHP SRAM macro. Same name and ports, so src/ is
 // unchanged. Compile it instead of src/sram_bb.v. A read takes one clock and the
 // output holds when the macro is idle or writing. BIST and the bit mask are not
-// modelled: pe_imem ties them off.
+// modeled: pe_imem ties them off.
 `timescale 1ns / 1ps
 `default_nettype none
 

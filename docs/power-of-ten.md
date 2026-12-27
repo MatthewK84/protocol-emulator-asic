@@ -45,7 +45,7 @@ that names a missing file, or a rule that no longer fires, fails the audit.
 | `src/host_loader.v` | `R4_LENGTH` | `always@142` | SPI byte counter, command decoder, and response mux share one bounded host transaction state. |
 | `toolchain/src/asm.rs` | `R4_LENGTH` | `encode_line` | Mnemonic dispatch is one match over the published ISA; splitting it would duplicate operand checks across files. Host assembler, not on-chip runtime. |
 | `toolchain/src/sim.rs` | `R4_LENGTH` | `do_exec` | Cycle-accurate execute match mirrors `pe_lane.v` so the simulator and RTL stay comparable. Host simulator, not on-chip runtime. |
-| `src/sram_bb.v` | `R8_PREPROC` | `` `ifndef SIM `` | Black-box SRAM declaration is compiled for synthesis/lint and skipped when `SIM` selects the IHP behavioural model. |
+| `src/sram_bb.v` | `R8_PREPROC` | `` `ifndef SIM `` | Black-box SRAM declaration is compiled for synthesis/lint and skipped when `SIM` selects the IHP behavioral model. |
 | `src/sram_bb.v` | `R5_ASSERT_DENSITY` | `RM_IHPSG13_1P_256x16_c2_bm_bist` | Empty black-box stub with no sequential logic; assertions live in `pe_imem.v`, which instantiates the macros. |
 | `toolchain/src` | `R5_ASSERT_DENSITY` | `per-function` | Holzmann asks for two assertions per function. The host toolchain uses Result/match/bounds checks and `cargo test` rather than `assert!` in every function. File-level sanity density is enforced; per-function assert density is Partial. |
 | `toolchain/src` | `R3_HEAP` | `host-cli` | `toolchain/` is a host CLI, assembler, and simulator. `String`, `format!`, and `to_string` allocate on the host. Core images stay fixed `[u16; 256]` arrays. This is not an on-chip runtime path. |

@@ -76,7 +76,7 @@ class Wire:
             self.dut.uio_in.value = ((pins & 3) ^ corrupt) << 4
 
 
-def analyse(levels: list[int], bits: int) -> Result:
+def analyze(levels: list[int], bits: int) -> Result:
     frame = [i for i, v in enumerate(levels) if v & 2]
     rise, fall = frame[0], frame[-1] + 1
     first = rise + 2
@@ -122,7 +122,7 @@ async def send(dut, host: Host, code: Code, payload: bytes, bits: int, flip: int
         raise AssertionError(f"{code.name}: lanes did not halt")
     task.cancel()
     await host.set_bit(3, 0)
-    result = analyse(wire.levels, bits + code.width)
+    result = analyze(wire.levels, bits + code.width)
     report = [await host.rx_pop(1) for _ in range(3)]
     assert report[0] == int(not result.good), (code.name, report)
     assert result.frame_clocks == (bits + code.width) * BIT + 2, result

@@ -20,10 +20,10 @@ and runs at 60 MHz.
 
 ## The layout
 
-![Annotated floorplan: every placed cell coloured by design block, with the area of each block](docs/images/die-floorplan-annotated.png)
+![Annotated floorplan: every placed cell colored by design block, with the area of each block](docs/images/die-floorplan-annotated.png)
 
-This is the finished layout, not a sketch. Each coloured mark is one real cell at its real
-position. The tools flatten the design, so a cell is coloured by the registers it feeds.
+This is the finished layout, not a sketch. Each colored mark is one real cell at its real
+position. The tools flatten the design, so a cell is colored by the registers it feeds.
 
 ### See it in 3D
 
@@ -109,7 +109,7 @@ Three things have not been run on hardware:
 - the [RP2350 loader](host/README.md) for the demo board, tested against a simulated chip
 - the [Pmod](hardware/pmod/README.md), which is net tables and a parts list
 
-The submission is due **18 January 2027, 11:59 pm AoE**.
+The submission is due **January 18, 2027, 11:59 pm AoE**.
 
 ## Documentation
 

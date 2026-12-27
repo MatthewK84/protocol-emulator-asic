@@ -6,7 +6,7 @@ gds workflow). Output goes to ``docs/silicon/``:
 
 * ``floorplan.json``  every placed cell that is not fill, with the block it serves
 * ``closeup.json``    the real polygons of one small window, as boxes
-* ``layers/*.webp``   one grey-scale picture of the whole die for each layer
+* ``layers/*.webp``   one grayscale picture of the whole die for each layer
 
 Synthesis flattens the design, so a cell has no block name of its own. Registers
 keep their net names. Each register is given its block from that name, and each
