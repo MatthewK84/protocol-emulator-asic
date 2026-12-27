@@ -120,8 +120,10 @@ the IEEE 802.3 data bit in ACC bit 0 and a code violation in bit 1.
 
 ## Host reload protocol
 
-The host is a Mode-0, MSB-first SPI master. `HOST_SCK` must be slower than the
-core clock so the 2-flop synchronizers can see each edge. A transaction is:
+The host is a Mode-0, MSB-first SPI master. Hold each `HOST_SCK` phase for at
+least 4 core clocks. `RD_IMEM` sets that floor because the reply has to come out
+of the SRAM within one phase. An unsynchronized host should allow 5, which is
+6 MHz at a 60 MHz core clock. A transaction is:
 
 1. Drive `HOST_CS_N` low.
 2. Send the opcode byte.

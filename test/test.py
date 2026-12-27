@@ -13,7 +13,7 @@ from cocotb.triggers import ClockCycles, RisingEdge, Timer
 ROOT = Path(__file__).resolve().parents[1]
 PROG = ROOT / "programs"
 GATES = os.getenv("GATES", "no").lower() == "yes"
-HARDENED_CLOCK_NS = 30
+HARDENED_CLOCK_NS = 16.66
 
 # Host pin map
 SCK = 0
@@ -49,7 +49,7 @@ def load_hex(name: str):
 class Host:
     def __init__(self, dut, gap=6):
         self.dut = dut
-        self.gap = gap  # clocks per SCK phase; 3 is the fastest that samples MISO safely
+        self.gap = gap  # clocks per SCK phase; RD_IMEM needs 4, other commands 2
         self.ui = 0x02  # CS_N idle high
 
     def _drive(self):
@@ -150,7 +150,7 @@ async def reset_dut(dut):
 
 
 async def boot_program(dut, hex_name, mask=0x01):
-    host = Host(dut)
+    host = Host(dut, gap=4)
     await host.run(False)
     words = load_hex(hex_name)
     await host.write_imem(words)
@@ -175,6 +175,19 @@ async def test_host_load_and_readback(dut):
     await host.cmd(H_WR_IMEM, [0, 0x88, 0x00])  # HALT
     got = await host.read_imem(0)
     assert got == 0x8800, hex(got)
+
+
+@cocotb.test()
+async def test_host_spi_rate_limit(dut):
+    """Four clocks per SCK phase is the documented floor for every command."""
+    await reset_dut(dut)
+    host = Host(dut, gap=4)
+    words = {0: 0xA5C3, 1: 0x5A3C, 254: 0x8001, 255: 0x7FFE}
+    for addr, word in words.items():
+        await host.write_imem_word(addr, word)
+    for addr, word in words.items():
+        assert await host.read_imem(addr) == word, hex(addr)
+    assert await host.read_id() == 0xD2C2
 
 
 @cocotb.test()
