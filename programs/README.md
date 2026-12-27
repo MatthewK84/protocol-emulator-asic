@@ -8,8 +8,8 @@ and trigger primitives.
 | --- | --- |
 | `uart_tx.s` / `uart_rx.s` | 8N1 UART on lane 0 |
 | `spi_mode0.s` .. `spi_mode3.s` | SPI controller, all four modes |
-| `i2c_write.s` | Open-drain I2C write (100 kHz class delays) |
-| `i2c_400k_note.s` | Same controller with shorter delays for 400 kHz |
+| `i2c_write.s` | Open-drain I2C write, simulation speed; the header gives the delays for a real bus |
+| `i2c_400k_note.s` | Address phase only, simulation speed; how to reach 400 kHz |
 | `crc_frame.s` | Host-configured CRC over one byte |
 | `cross_trigger.s` | Lane 0 sets trigger 0; lane 1 waits and timestamps |
 | `usb_ls.s` | Low-speed USB packets: lane 0 sends, lane 1 receives |

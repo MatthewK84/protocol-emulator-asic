@@ -161,27 +161,67 @@ reload sequence is mandatory.
 
 ## Clock
 
-The demo board can supply 60 MHz. The hardened constraint is slower.
+The hardened clock is 60 MHz: `CLOCK_PERIOD` is 16.66 ns in `src/config.json`, and
+`info.yaml` sets `clock_hz` to 60000000. The demo board can supply that clock.
 
-The worst post-route path is a half cycle: SRAM `A_DOUT` rises, the next-PC
-logic runs, and a falling-edge address register captures the result.
+The first hardens stopped at 33.33 MHz because a falling-edge register sat in front of
+the SRAM address pins, so the path from SRAM output through the next-PC logic had half a
+cycle. The next PC now drives the address pins directly and the macro captures it on
+the rising edge, so the same path has the whole cycle. It is still the worst path: with
+the SRAM clock-to-output included, data arrives at 14.79 ns in the slow corner.
 
-| Harden | Period | Slow-corner setup slack | Worst arrival |
-| --- | --- | --- | --- |
-| `209f9a1` | 20 ns | -0.862 ns | 11.536 ns |
-| `8b83fc0` | 25 ns | -0.368 ns | 13.527 ns |
-| `075cc91` | 30 ns | +2.132 ns | 13.527 ns |
+This did not change the cycle count of any instruction or any pin path. Every latency in
+[framing-latency.md](framing-latency.md) is the same number of clocks, and each clock is
+16.66 ns instead of 30.
 
-`CLOCK_PERIOD` is 30 ns, and `info.yaml` sets `clock_hz` to 33333333.
-The `075cc91` baseline harden closed that constraint: 0 setup violations and 0 hold
-violations on all three STA corners. Worst-corner setup slack on that baseline
-was +2.132 ns on `nom_slow_1p08V_125C`. Worst-corner hold slack was +0.114 ns on
-`nom_fast_1p32V_m40C`. LibreLane printed a possible-frequency estimate
-of 72.6329 MHz on the slow corner for `075cc91`. The later `63b42d5` harden
-again reported 0 setup and 0 hold violations. Its LibreLane possible-frequency
-estimates were 75.7136 MHz slow, 121.0560 MHz typ, and 185.7374 MHz fast.
-Those figures are tool estimates. The claimed hardened clock remains
-33.333333 MHz.
+### Clock period sweep
+
+`.github/workflows/sweep.yaml` hardened the same RTL at three periods. Every row has 0
+setup and 0 hold violations in all three corners.
+
+| Period | Setup slack slow | Setup slack typ | Setup slack fast |
+| --- | ---: | ---: | ---: |
+| 30.00 ns | +15.65 ns | +17.25 ns | +17.42 ns |
+| 20.00 ns | +5.65 ns | +11.09 ns | +11.42 ns |
+| 16.66 ns | +2.32 ns | +7.76 ns | +9.42 ns |
+
+Worst hold slack is about +0.11 ns in the fast corner at every period, because hold does
+not depend on the period. The corners are `nom_slow_1p08V_125C`, `nom_typ_1p20V_25C`, and
+`nom_fast_1p32V_m40C`.
+
+The earlier design, for comparison: `209f9a1` at 20 ns failed setup by 0.862 ns,
+`8b83fc0` at 25 ns failed by 0.368 ns, and `075cc91` at 30 ns passed with 2.132 ns.
+
+### Slew and capacitance
+
+A second sweep compared repair settings at 16.66 ns. All rows meet setup and hold.
+
+| Setting | Setup slack slow | Slew violations slow / typ / fast | Cap violations |
+| --- | ---: | --- | ---: |
+| Default | +2.31 ns | 25 / 5 / 1 | 6 |
+| Repair after global routing | +2.32 ns | 25 / 1 / 1 | 6 to 7 |
+| Repair in the slow corner | +2.31 ns | 25 / 5 / 1 | 6 |
+| 40 % repair margin | +2.19 ns | 17 / 3 / 0 | 4 |
+| All three | +2.20 ns | 17 / 3 / 0 | 5 |
+
+The design uses the 40 % margin (`DESIGN_REPAIR_MAX_SLEW_PCT` and
+`DESIGN_REPAIR_MAX_CAP_PCT`). It costs 0.12 ns of setup slack.
+
+Every remaining violation is on an SRAM macro pin:
+
+- Slew: one address pin (0.893 ns against a 0.595 ns limit) and write-data pins (up to
+  0.741 ns). Only the host drives write data, over many clocks. The address pin's delay is
+  inside the setup slack above.
+- Capacitance: four data outputs of the lane-0 macro, up to 0.102 pF against a 0.064 pF
+  limit. The timing tool extrapolates past the macro's table there, so treat the lane-0
+  fetch path as the least certain number in this report.
+
+### Illegal overlaps
+
+Magic reports 46 illegal overlaps and `ERROR_ON_ILLEGAL_OVERLAPS` is 0. All are
+`obsm4` against `metal4` at die y 77.355 to 83.475: the tile's Metal4 power stripes cross
+a band that the SRAM LEF marks as blocked and the SRAM GDS leaves empty. LVS matches and
+the full KLayout DRC in precheck passes on the real shapes.
 
 ## Instruction memory and SRAM plan
 
@@ -212,25 +252,9 @@ band. LibreLane 3.1.0's power-grid check treats the LEF obstruction as metal.
 step only, and `Project.SramPsmRestore` puts the PDK masters back afterwards.
 Power-pin rectangles are not moved.
 
-On `8b83fc0`, that IR-drop report said all VPWR and VGND shapes were
-connected. Worst-case drop was 0.123 mV on VPWR and 0.108 mV on VGND. Netgen
-LVS reported that the circuits match uniquely. The harden then stopped
-because slow-corner setup slack was -0.368 ns at 25 ns.
-
-On `075cc91` at 30 ns, `Project.SramPsmView` again cut the SRAM Metal4
-obstruction for the IR-drop step, and `Project.SramPsmRestore` put the PDK
-masters back afterwards. The IR-drop report said all shapes on VPWR and VGND
-were connected. VPWR average drop was `6.73e-06 V` and worst-case drop was
-`1.03e-04 V`. VGND average drop was `6.16e-06 V` and worst-case drop was
-`8.98e-05 V`. Netgen LVS reported `Circuits match uniquely.` and
-`Check for LVS errors clear.` Detailed routing finished with 0 DRC errors.
-The live documentation site is
-https://matthewk84.github.io/protocol-emulator-asic/.
-The 3D GDS viewer is
-https://matthewk84.github.io/protocol-emulator-asic/viewer/.
-The `075cc91` IR-drop numbers above are the baseline. The `63b42d5` IR-drop
-report recorded VPWR average 6.12e-06 V, worst 8.84e-05 V, and VGND average
-5.59e-06 V, worst 7.35e-05 V.
+After that step the IR-drop report says every shape on VPWR and VGND is connected, and
+Netgen LVS reports that the circuits match uniquely. The hardened numbers are in
+[verification.md](verification.md).
 
 ## Pmod requirements
 
@@ -240,6 +264,7 @@ The ASIC pins are digital 3.3 V on the demo board.
 - I2C: external pull-ups are required.
 - USB low speed and 10BASE-T: external transceiver, magnetics or USB
   single-ended conversion, and 3.3 V level shifting stay on the Pmod.
+  `hardware/pmod/README.md` has the net tables and parts list.
 - 10BASE-T also needs a clock within ±100 ppm. The measured RP2350 demo-board
   clock was about +92 ppm and will vary by board; use a dedicated oscillator if
   the board clock is outside the Ethernet budget.

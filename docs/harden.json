@@ -1,0 +1,115 @@
+{
+  "commit": "PENDING",
+  "run": "0",
+  "gl_tests": "PENDING",
+  "clock_period_ns": 16.66,
+  "corners": {
+    "slow": {
+      "setup_slack_ns": 2.1919071622598767,
+      "hold_slack_ns": 0.6534362125228942,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "max_slew": 17,
+      "max_cap": 4,
+      "max_fanout": 7
+    },
+    "typ": {
+      "setup_slack_ns": 7.678011332934911,
+      "hold_slack_ns": 0.31543657467765507,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "max_slew": 3,
+      "max_cap": 4,
+      "max_fanout": 7
+    },
+    "fast": {
+      "setup_slack_ns": 9.418897040023207,
+      "hold_slack_ns": 0.12798296118471458,
+      "setup_violations": 0,
+      "hold_violations": 0,
+      "max_slew": 0,
+      "max_cap": 4,
+      "max_fanout": 7
+    }
+  },
+  "fmax_estimate_mhz": {
+    "slow": 69.12,
+    "typ": 111.33,
+    "fast": 172.63
+  },
+  "ir_drop": {
+    "VPWR": {
+      "avg_v": "1.11e-05",
+      "worst_v": "1.61e-04",
+      "power_w": "5.65e-03"
+    },
+    "VGND": {
+      "avg_v": "1.03e-05",
+      "worst_v": "1.48e-04",
+      "power_w": "5.65e-03"
+    }
+  },
+  "cells": [
+    {
+      "type": "Fill cells",
+      "count": 82918,
+      "area_um2": 955706
+    },
+    {
+      "type": "Multi-input combinational",
+      "count": 8764,
+      "area_um2": 85670.5
+    },
+    {
+      "type": "SRAM macros",
+      "count": 2,
+      "area_um2": 56254.2
+    },
+    {
+      "type": "Sequential",
+      "count": 1040,
+      "area_um2": 50948.4
+    },
+    {
+      "type": "Timing repair buffer",
+      "count": 2074,
+      "area_um2": 27793
+    },
+    {
+      "type": "Buffer",
+      "count": 1681,
+      "area_um2": 15812.5
+    },
+    {
+      "type": "Clock buffer",
+      "count": 190,
+      "area_um2": 5272.65
+    },
+    {
+      "type": "Inverter",
+      "count": 249,
+      "area_um2": 1389.83
+    },
+    {
+      "type": "Antenna",
+      "count": 16,
+      "area_um2": 87.0912
+    },
+    {
+      "type": "Clock inverter",
+      "count": 3,
+      "area_um2": 19.9584
+    }
+  ],
+  "std_cells": 14017,
+  "core_area_um2": 1208170,
+  "die_area_um2": 1225260,
+  "total_area_um2": 1198950,
+  "route_drc_errors": 0,
+  "lvs_errors": 0,
+  "illegal_overlaps": 46,
+  "power_grid_violations": 13971,
+  "antenna_nets": 0,
+  "active_area_um2": 243244,
+  "active_pct": 20.3
+}

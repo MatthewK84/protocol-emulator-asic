@@ -44,31 +44,31 @@ After `ena=0` the tile loses state. Reload the program before running again.
 
 ## Status
 
-Hardened commit `63b42d5` on Tiny Tapeout IHP CMOS5L. Workflow run
-[51652944603](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/51652944603)
-merged PR #21 after PR #20.
+All eighteen build issues (#1 to #18) are implemented. What is left is a run on real
+hardware and the submission itself (#19).
 
 | Item | Status |
 | --- | --- |
-| RTL, ISA, host loader | Implemented |
-| Rust assembler / checker / simulator | Implemented, zero dependencies |
-| Example programs | UART, SPI modes 0-3, I2C, CRC, cross-lane trigger, cut-through framing |
-| Gate-level simulation | `TESTS=16 PASS=16 FAIL=0 SKIP=0` |
-| Cut-through framing | 0 cycle jitter; TX SOF-EOF 44 cycles at 30 ns |
-| `CLOCK_PERIOD` | 30 ns (`info.yaml` `clock_hz` 33333333). Claimed clock 33.333333 MHz |
-| LibreLane slow-corner estimate | 75.7136 MHz tool estimate, not claimed clock |
-| GDS / LibreLane | `63b42d5` flow complete, 0 DRT errors, 0 setup violations, 0 hold violations, LVS unique match |
-| Tiny Tapeout precheck | Full IHP-SG13CMOS5L KLayout DRC passed |
-| Active non-fill area | 248,455 um^2 (20.7% of 1,198,954 um^2 placed+filled) |
-| FPGA / Vivado | Plan only, no fabricated numbers |
-| RP2350 hardware bench | Not run |
-| Hardcaml equivalence model | Not run |
-| Yosys EQY | Not run |
+| Clock | 60 MHz. `CLOCK_PERIOD` 16.66 ns, 0 setup and 0 hold violations in all three corners |
+| Worst slack | Setup +@SETUP@ ns (slow corner), hold +@HOLD@ ns (fast corner) |
+| GDS | LibreLane flow complete, 0 routing errors, LVS match |
+| Tiny Tapeout precheck | Passed, including the full KLayout DRC |
+| Gate-level simulation | `@GL@` on the hardened netlist |
+| Active area | @AREA@ um^2 (@PCT@ % of the placed area) |
+| Cut-through framing | Zero cycles of jitter; SOF to EOF 44 clocks, 733 ns |
+| Formal | 9 of 9 property sets proved by unbounded induction; 12 of 12 deliberate RTL bugs caught |
+| Hardcaml and Rust models | Match the RTL on every clock of all 24 programs and in constrained-random fuzzing |
+| Protocols | UART, SPI modes 0-3, I2C, low-speed USB, JTAG, Ethernet (10 Mbps receive, 1.5 Mbps transmit) |
+| FPGA | Zybo Z7-20 build with a self-checking loopback. **Not run** in Vivado or on the board |
+| Demo board | RP2350 loader, tested against the simulated chip. **Not run** on a board |
+| Pmod | Net tables and parts list. **Not built** |
 
-The harden finished with non-blocking warnings, including MaxSlew (10, slow
-corner), MaxCap (3, all corners), unset `VSRC_LOC_FILES` / `PNR_SDC_FILE` /
-`SIGNOFF_SDC_FILE`, and 44 Magic illegal-overlap warnings. Those warnings
-are listed in `docs/verification.md`. LibreLane still printed `Flow complete.`
+The harden finished with warnings that do not block it: slew and capacitance limits on
+SRAM macro pins, 46 Magic overlaps from the SRAM abstract, and unset `VSRC_LOC_FILES` /
+`PNR_SDC_FILE` / `SIGNOFF_SDC_FILE`. [Architecture](docs/architecture.md#slew-and-capacitance)
+explains each one. Numbers come from commit `@COMMIT@`, run
+[@RUN@](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/@RUN@), and
+are in [docs/harden.json](docs/harden.json).
 
 ![Post-fill area and LibreLane tool frequency estimates](docs/images/silicon-metrics-area-timing.png)
 
@@ -84,7 +84,11 @@ are listed in `docs/verification.md`. LibreLane still printed `Flow complete.`
 - [Power of Ten matrix](docs/power-of-ten.md)
 - [Verification](docs/verification.md)
 - [Program notes](programs/README.md)
-- [Zybo Z7-20 plan](fpga/zybo-z7-20/README.md)
+- [Zybo Z7-20 build](fpga/zybo-z7-20/README.md)
+- [RP2350 loader](host/README.md)
+- [External Pmod](hardware/pmod/README.md)
+- [Wire format](docs/wire-format.md)
+- [Formal properties](formal/README.md)
 
 ![Architecture block diagram](docs/images/architecture-block-diagram.png)
 

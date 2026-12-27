@@ -5,7 +5,7 @@
     "src/pe_host.vh",
     "programs/*.s",
     "src/*.v line counts",
-    "verified 63b42d5 metrics, workflow run 51652944603"
+    "docs/harden.json, written by scripts/harden_summary.py"
   ],
   "project": {
     "title": "Dual-Engine Pin CPU",
@@ -13,13 +13,13 @@
     "discord": "",
     "description": "Reprogrammable dual-lane pin CPU for cycle-exact protocol emulation",
     "language": "Verilog",
-    "clock_hz": "33333333",
+    "clock_hz": "60000000",
     "tiles": "8x4",
     "top_module": "tt_um_matthewk84_dual_pin_cpu"
   },
   "top_module": "tt_um_matthewk84_dual_pin_cpu",
-  "clock_hz": 33333333,
-  "clock_period_ns": 30.0,
+  "clock_hz": 60000000,
+  "clock_period_ns": 16.66,
   "tiles": "8x4",
   "id_magic": "0xD2C2",
   "deadline": "18 January 2027, 23:59 AoE",
@@ -29,12 +29,12 @@
   "modules": [
     {
       "file": "src/project.v",
-      "lines": 67,
+      "lines": 72,
       "role": "Tiny Tapeout top. Synchronizes ui_in/uio_in and instantiates pe_core."
     },
     {
       "file": "src/pe_sync2.v",
-      "lines": 39,
+      "lines": 41,
       "role": "Two-flop synchronizer for asynchronous board inputs."
     },
     {
@@ -54,12 +54,12 @@
     },
     {
       "file": "src/pe_crc.v",
-      "lines": 82,
+      "lines": 84,
       "role": "Programmable bit-serial CRC/LFSR, width 1..32, optional reflect."
     },
     {
       "file": "src/pe_edge_sync.v",
-      "lines": 98,
+      "lines": 106,
       "role": "Edge, NRZI, stuff, Manchester, and majority helpers."
     },
     {
@@ -69,8 +69,8 @@
     },
     {
       "file": "src/pe_imem.v",
-      "lines": 99,
-      "role": "Two 256x16 SRAM macros. Falling-edge address registers."
+      "lines": 90,
+      "role": "Two 256x16 SRAM macros. The next PC drives the address pins directly."
     },
     {
       "file": "src/pe_decode.v",
@@ -79,12 +79,12 @@
     },
     {
       "file": "src/pe_regfile.v",
-      "lines": 86,
+      "lines": 88,
       "role": "Eight 8-bit registers. Synchronous write, async read."
     },
     {
       "file": "src/pe_trig.v",
-      "lines": 42,
+      "lines": 44,
       "role": "Four-line cross-lane trigger bus. SET holds until CLR."
     },
     {
@@ -94,17 +94,17 @@
     },
     {
       "file": "src/pe_lane.v",
-      "lines": 687,
+      "lines": 677,
       "role": "One cycle-exact pin engine. Rule 4 exception for the execute case."
     },
     {
       "file": "src/host_loader.v",
-      "lines": 335,
+      "lines": 336,
       "role": "Mode-0 MSB-first SPI host loader. Illegal opcodes set sticky fault."
     },
     {
       "file": "src/pe_core.v",
-      "lines": 280,
+      "lines": 282,
       "role": "Shared IMEM, host loader, trigger bus, FIFOs, cycle counter, two lanes."
     }
   ],
@@ -704,6 +704,12 @@
       "source": "; Programmable CRC demo: CRC-16/IBM-style bit walk over a TX byte.\n; Host writes CRC poly/init before START. Result is pushed to RX FIFO.\n    ldi wdl, 32\n    pull\n    crcinit\n    ldi cnt, 8\nbitloop:\n    mov acc, osr\n    crcstep\n    shr osr, 1\n    djnz cnt, bitloop\n    crcread\n    mov isr, acc\n    push\n    get acc, crc1\n    mov isr, acc\n    push\n    halt\n"
     },
     {
+      "file": "crc_stream.s",
+      "lines": 100,
+      "purpose": "Streaming CRC on lane 0 with a verdict from lane 1",
+      "source": "; Streaming CRC, any width 1..32. No packet buffer on either side.\n;\n; Lane 0 sends payload then CRC on P0, one bit every 20 clocks, with P1 high for\n; the whole frame. The CRC follows the last payload bit with no gap.\n; Lane 1 steps its CRC from the pin and gives a verdict when P1 falls:\n; P2 high = good, P3 high = bad. RX FIFO gets {bad, stamp low, stamp high}.\n;\n; Host: WR_CRC both lanes (see docs/framing-latency.md), then TX_PUSH lane 0 with\n; payload bit count, CRC width, and the payload bytes, first bit in bit 0.\n\n    oe p0, 1\n    oe p1, 1\n    ldi wdl, 0          ; 0 = 65536 clocks: wait for a slow host\n    pull\n    mov x, osr          ; payload bits\n    pull\n    mov y, osr          ; CRC bits\n    crcinit\n    ldi cnt, 8\n    pull\n    set p1, 1\nbit:\n    mov acc, osr\n    out p0, lsb         ; bit edge\n    crcstep\n    djnz x, more\n    get osr, crc0       ; payload done: queue all four CRC bytes\n    mov x, y\n    get y, crc1\n    get isr, crc2\n    get acc, crc3\n    ldi cnt, 8\n    delay 11\ncrcbit:\n    out p0, lsb         ; bit edge\n    djnz x, crcmore\n    delay 18\n    set p1, 0           ; exactly one bit after the last edge\n    set p0, 0\n    halt\ncrcmore:\n    djnz cnt, crchold\n    ldi cnt, 8\n    mov osr, y\n    mov y, isr\n    mov isr, acc\n    delay 12\n    jmp crcbit\ncrchold:\n    delay 16\n    jmp crcbit\nmore:\n    djnz cnt, hold\n    ldi cnt, 8\n    pull\n    delay 12\n    jmp bit\nhold:\n    delay 14\n    jmp bit\n\n.org 128\n    cfg 1, 1            ; JPIN looks at P1\n    oe p2, 1\n    oe p3, 1\n    ldi wdl, 0\n    crcinit\n    wait rise p1\n    jtmo stop\n    delay 10            ; middle of the first bit\nrbit:\n    crcsteppin p0\n    delay 17\n    jnpin check         ; frame ended before this bit\n    jmp rbit\ncheck:\n    tscap\n    get acc, crc0       ; XOR-out is set so a good frame reads zero\n    get y, crc1\n    or acc\n    get y, crc2\n    or acc\n    get y, crc3\n    or acc\n    jz good\n    set p3, 1\n    ldi isr, 1\n    jmp report\ngood:\n    set p2, 1\n    ldi isr, 0\n    nop\nreport:\n    push\n    get isr, tsl\n    push\n    get isr, tsh\n    push\nstop:\n    halt\n"
+    },
+    {
       "file": "cross_trigger.s",
       "lines": 15,
       "purpose": "Lane 0 sets trigger 0; lane 1 waits and timestamps",
@@ -740,16 +746,40 @@
       "source": "; Cross-lane cut-through: lane 0 raises trigger 0, lane 1 drives P0.\n; Lane 0 PC 0. Lane 1 PC 128.\n.org 0\n    cfg 2, 1\n    ldi wdl, 255\n    delay 4\n    trigset 0\n    halt\n\n.org 128\n    cfg 2, 1\n    ldi wdl, 255\n    oe p0, 1\n    set p0, 0\n    trigwait 0\n    set p0, 1\n    trigset 1\n    halt\n"
     },
     {
+      "file": "eth_10baset.s",
+      "lines": 212,
+      "purpose": "802.3 frames with Manchester coding at 1.5 Mbps, both directions",
+      "source": "; IEEE 802.3 frames with 10BASE-T Manchester coding, 40 clocks per bit.\n; That is 1.5 Mbps at 60 MHz, not 10 Mbps: the host SPI link cannot feed a frame\n; faster. eth_10baset_rx.s checks received frames at the full 10 Mbps.\n; Needs a line driver, receiver and magnetics. Never wire these pins to an RJ45.\n;\n; Lane 0 sends. P0 = data, P1 = driver enable, P2 = underrun (then halts).\n;   TX FIFO: n mod 256, ceil(n / 256), then n bytes from the destination address\n;   to the end of the padding. The lane adds preamble, SFD, and FCS, then the\n;   end-of-frame high level and the interframe gap. Idle: a 6-clock link pulse\n;   every 15 * 65536 clocks (100 ns every 16.4 ms at 60 MHz).\n; Lane 1 receives on P0. RX FIFO: every byte after the SFD, FCS included, then\n;   0 good, 1 bad FCS, 2 bad Manchester code or partial byte. P2 = good, P3 = bad.\n; Host: WR_CRC with CRC-32 on both lanes (docs/framing-latency.md).\n\n.org 0\n    oe p0, 1\n    oe p1, 1\n    oe p2, 1\nidle:\n    ldi cnt, 15\nnext:\n    ldi wdh, 0\n    ldi wdl, 0\n    pull\n    jntmo frame\n    djnz cnt, next\n    set p1, 1           ; link pulse\n    set p0, 1\n    delay 5\n    set p0, 0\n    set p1, 0\n    jmp idle\nframe:\n    mov x, osr\n    pull\n    mov y, osr\n    crcinit\n    set p0, 0           ; first half of preamble bit 0, which is a one\n    set p1, 1\n    delay 18\n    ldi cnt, 31\npreamble:\n    set p0, 1           ; 1010...: one edge per bit, in the middle\n    delay 39\n    set p0, 0\n    delay 38\n    djnz cnt, preamble\n    set p0, 1           ; the SFD ends in 11\n    delay 19\n    set p0, 0\n    delay 19\n    set p0, 1\n    ldi wdl, 64         ; an empty FIFO in a frame is an underrun\n    pull\n    jtmo underrun\n    mov isr, osr\n    ldi cnt, 8\n    delay 12\nbit:\n    mov osr, isr\n    not osr\n    out p0, lsb         ; first half: complement\n    mov osr, isr\n    mov acc, isr\n    crcstep\n    shr isr, 1\n    delay 15\n    out p0, lsb         ; second half: the data bit\n    djnz cnt, hold\n    djnz x, more\n    djnz y, page\n    get isr, crc0       ; FCS, low byte first\n    get x, crc1\n    get y, crc2\n    get acc, crc3\n    ldi wdh, 4\n    ldi cnt, 8\n    delay 8\nfcsbit:\n    mov osr, isr\n    not osr\n    out p0, lsb\n    mov osr, isr\n    shr isr, 1\n    delay 17\n    out p0, lsb\n    djnz cnt, fcshold\n    djnz wdh, fcsnext\n    delay 17\n    set p0, 1           ; three bits high end the frame\n    delay 119\n    set p1, 0\n    set p0, 0\n    ldi cnt, 15         ; 96-bit gap\ngap:\n    delay 255\n    djnz cnt, gap\n    jmp idle\nfcsnext:\n    mov isr, x\n    mov x, y\n    mov y, acc\n    ldi cnt, 8\n    delay 10\n    jmp fcsbit\nfcshold:\n    delay 15\n    jmp fcsbit\nmore:\n    nop\npage:\n    pull\n    jtmo underrun\n    mov isr, osr\n    ldi cnt, 8\n    delay 9\n    jmp bit\nhold:\n    delay 15\n    jmp bit\nunderrun:\n    set p1, 0           ; drop the line without an FCS and stop\n    set p0, 0\n    set p2, 1\n    halt\n\n.org 128\n    cfg 1, 0            ; JPIN looks at P0\n    oe p2, 1\n    oe p3, 1\nlisten:\n    ldi wdh, 0\n    ldi wdl, 0\n    sync rst\nquiet:\n    wait edge p0\n    jtmo quiet\n    ldi wdl, 60\n    delay 28\n; Preamble bits have one edge each, in the middle, so any edge finds the phase.\n; A wait opens 30 clocks after the last middle and skips the edge between bits.\nseekzero:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    delay 26\n    jmp seekzero\nzero:\n    delay 26\n    crcinit\none:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    delay 27\n    wait edge p0\n    jtmo listen\n    jpin locked         ; 0 then 11: end of the SFD\n    delay 26\n    jmp one\nlocked:\n    set p2, 0\n    set p3, 0\n    ldi cnt, 8\n    delay 21\n    jmp half\nrxbit:\n    wait edge p0\n    jtmo end\n    sync man p0         ; ACC = {violation, data}\n    crcstep\n    in p0, lsb\n    shr acc, 1\n    jnz code\n    djnz cnt, part\n    push\n    ldi cnt, 8\n    delay 17\n    jmp half\npart:\n    delay 20\nhalf:\n    sync man p0         ; first half of the next bit\n    jmp rxbit\nend:\n    mov acc, cnt\n    sub acc, 8\n    jnz code\n    get acc, crc0       ; XOR-out is the residue, so a good frame reads zero\n    get y, crc1\n    or acc\n    get y, crc2\n    or acc\n    get y, crc3\n    or acc\n    ldi isr, 0\n    jz good\n    ldi isr, 1\n    jmp bad\ncode:\n    wait edge p0        ; skip what is left of the frame\n    jntmo code\n    ldi isr, 2\nbad:\n    set p3, 1\n    jmp report\ngood:\n    set p2, 1\nreport:\n    ldi wdl, 0\n    push\n    jmp listen\n"
+    },
+    {
+      "file": "eth_10baset_rx.s",
+      "lines": 107,
+      "purpose": "10BASE-T frame check and length at 10 Mbps, receive only",
+      "source": "; 10BASE-T receive monitor: 6 clocks per bit, 10 Mbps at 60 MHz.\n; Lane 0, P0 = data from a 10BASE-T receiver. Never wire this pin to an RJ45.\n; Every frame is checked against its FCS as it arrives. RX FIFO, per frame:\n;   0 good or 1 bad, then the length after the SFD, FCS included: low, high.\n; P2 = last frame good, P3 = last frame bad.\n; The frame bytes are not reported: one takes 48 clocks on the wire and more than\n; five times that over the host SPI link. Lane 1 is free for another program.\n; Host: WR_CRC with CRC-32 for a receiver (docs/framing-latency.md).\n\n.org 0\n    cfg 1, 0            ; JPIN looks at P0\n    oe p2, 1\n    oe p3, 1\nlisten:\n    ldi x, 0\n    ldi y, 0\n    ldi wdh, 0\n    ldi wdl, 0\nquiet:\n    wait edge p0\n    jtmo quiet\n    ldi wdl, 8          ; give up before the 250 ns end-of-frame level drops\n    delay 2\n; Preamble bits have one edge each, in the middle, so any edge finds the phase.\n; Each wait opens 5 clocks after the last middle and skips the edge between bits.\nseekzero:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    nop\n    jmp seekzero\nzero:\n    crcinit\n    nop\none:\n    wait edge p0\n    jtmo listen\n    jnpin zero\n    delay 2\n    wait edge p0\n    jtmo listen\n    jpin locked         ; 0 then 11: end of the SFD\n    nop\n    jmp one\nlocked:\n    delay 2\nbyte:\n    wait edge p0        ; bit 0\n    in p0, msb\n    jtmo end\n    mov acc, isr\n    crcstep\n    wait edge p0        ; bit 1\n    crcsteppin p0\n    add x, 1\n    mov acc, x\n    nop\n    wait edge p0        ; bit 2\n    crcsteppin p0\n    jz carry\n    delay 2\nbit3:\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0\n    crcsteppin p0\n    delay 3\n    wait edge p0        ; bit 7\n    crcsteppin p0\n    delay 2\n    jmp byte\ncarry:\n    add y, 1\n    jmp bit3\nend:\n    set p2, 0\n    set p3, 0\n    ldi wdl, 0\n    mov osr, y\n    get acc, crc0       ; XOR-out is the residue, so a good frame reads zero\n    get y, crc1\n    or acc\n    get y, crc2\n    or acc\n    get y, crc3\n    or acc\n    ldi isr, 0\n    jz good\n    ldi isr, 1\n    set p3, 1\n    jmp report\ngood:\n    set p2, 1\nreport:\n    push\n    mov isr, x\n    push\n    mov isr, osr\n    push\n    jmp listen\n"
+    },
+    {
+      "file": "frame_burst.s",
+      "lines": 24,
+      "purpose": "frame_burst.s",
+      "source": "; Back-to-back 8-bit frames with zero idle bits. Lane 0, one bit every 8 clocks.\n; P0 = serial data, never pausing between frames.\n; P1 = frame marker: rises one clock before the first bit of each frame.\n    cfg 2, 1\n    ldi wdl, 255\n    oe p0, 1\n    oe p1, 1\n    ldi osr, 0xA5\n    ldi x, 8\n    ldi cnt, 32\nframe:\n    set p1, 1\nbit:\n    out p0, lsb\n    djnz x, hold\n    ldi osr, 0xA5       ; last bit is on the wire: load the next frame\n    ldi x, 8\n    set p1, 0\n    delay 1\n    djnz cnt, frame\n    halt\nhold:\n    delay 5\n    jmp bit\n"
+    },
+    {
       "file": "i2c_400k_note.s",
-      "lines": 32,
-      "purpose": "I2C 400 kHz delay template",
-      "source": "; Same open-drain I2C controller as i2c_write.s with shorter DELAY values\n; intended for 400 kHz class timing once the clock period is known.\n; Scale DELAY after PnR closes timing; this file is the 400 kHz template.\n    ldi wdl, 64\n    set p0, 0\n    set p1, 0\n    oe p0, 0\n    oe p1, 0\n    delay 2\n    oe p1, 1\n    delay 2\n    oe p0, 1\n    delay 2\n    pull\n    ldi cnt, 8\naddrloop:\n    mov acc, osr\n    shr acc, 7\n    jz sda0\n    oe p1, 0\n    jmp sclhi\nsda0:\n    oe p1, 1\nsclhi:\n    oe p0, 0\n    delay 2\n    oe p0, 1\n    delay 2\n    shl osr, 1\n    djnz cnt, addrloop\n    oe p1, 0\n    halt\n"
+      "lines": 33,
+      "purpose": "I2C address phase at simulation speed; notes for 400 kHz",
+      "source": "; Address phase of i2c_write.s with the shortest useful DELAY values. This is a\n; simulation demo, not a 400 kHz program: one SCL period is about 13 clocks,\n; 4.6 MHz at 60 MHz. 400 kHz needs 150 clocks per SCL period, so set each DELAY\n; near 70, and add a DELAY between the SDA change and the SCL release.\n    ldi wdl, 64\n    set p0, 0\n    set p1, 0\n    oe p0, 0\n    oe p1, 0\n    delay 2\n    oe p1, 1\n    delay 2\n    oe p0, 1\n    delay 2\n    pull\n    ldi cnt, 8\naddrloop:\n    mov acc, osr\n    shr acc, 7\n    jz sda0\n    oe p1, 0\n    jmp sclhi\nsda0:\n    oe p1, 1\nsclhi:\n    oe p0, 0\n    delay 2\n    oe p0, 1\n    delay 2\n    shl osr, 1\n    djnz cnt, addrloop\n    oe p1, 0\n    halt\n"
     },
     {
       "file": "i2c_write.s",
-      "lines": 74,
+      "lines": 76,
       "purpose": "Open-drain I2C write of one byte",
-      "source": "; I2C controller write of one byte. P0=SCL, P1=SDA, open-drain via OE.\n; Drive low: SET 0 + OE 1. Release: OE 0. External Pmod pull-ups required.\n; Target address 0x50, data byte supplied in TX FIFO. 100 kHz class delays\n; are shortened here for simulation; scale DELAY for 100/400 kHz on silicon.\n    ldi wdl, 64\n    set p0, 0\n    set p1, 0\n    oe p0, 0\n    oe p1, 0\n    delay 8\n    ; START: SDA fall while SCL high\n    oe p1, 1\n    delay 8\n    oe p0, 1\n    delay 8\n    ; address+W 0xA0\n    ldi osr, 0xA0\n    ldi cnt, 8\naddrloop:\n    ; shift MSB onto SDA\n    mov acc, osr\n    shr acc, 7\n    jz sda0\n    oe p1, 0\n    jmp sclhi\nsda0:\n    oe p1, 1\nsclhi:\n    oe p0, 0\n    delay 8\n    oe p0, 1\n    delay 8\n    shl osr, 1\n    djnz cnt, addrloop\n    ; ACK slot: release SDA, sample\n    oe p1, 0\n    oe p0, 0\n    delay 8\n    in p1, lsb\n    oe p0, 1\n    delay 8\n    pull\n    mov osr, osr\n    ldi cnt, 8\n    ; reload data into OSR from ACC path: PULL already filled OSR\ndataloop:\n    mov acc, osr\n    shr acc, 7\n    jz dsda0\n    oe p1, 0\n    jmp dscl\ndsda0:\n    oe p1, 1\ndscl:\n    oe p0, 0\n    delay 8\n    oe p0, 1\n    delay 8\n    shl osr, 1\n    djnz cnt, dataloop\n    oe p1, 0\n    oe p0, 0\n    delay 8\n    in p1, msb\n    oe p0, 1\n    delay 8\n    ; STOP: SDA rise while SCL high\n    oe p1, 1\n    delay 4\n    oe p0, 0\n    delay 8\n    oe p1, 0\n    push\n    halt\n"
+      "source": "; I2C controller write of one byte. P0=SCL, P1=SDA, open-drain via OE.\n; Drive low: SET 0 + OE 1. Release: OE 0. External Pmod pull-ups required.\n; Target address 0x50, data byte supplied in TX FIFO. The delays\n; are short for simulation: one SCL period is about 25 clocks, 2.4 MHz at 60 MHz.\n; For a real bus, 400 kHz is 150 clocks and 100 kHz is 600 (use DELAY with X), and\n; a DELAY is needed between the SDA change and the SCL release.\n    ldi wdl, 64\n    set p0, 0\n    set p1, 0\n    oe p0, 0\n    oe p1, 0\n    delay 8\n    ; START: SDA fall while SCL high\n    oe p1, 1\n    delay 8\n    oe p0, 1\n    delay 8\n    ; address+W 0xA0\n    ldi osr, 0xA0\n    ldi cnt, 8\naddrloop:\n    ; shift MSB onto SDA\n    mov acc, osr\n    shr acc, 7\n    jz sda0\n    oe p1, 0\n    jmp sclhi\nsda0:\n    oe p1, 1\nsclhi:\n    oe p0, 0\n    delay 8\n    oe p0, 1\n    delay 8\n    shl osr, 1\n    djnz cnt, addrloop\n    ; ACK slot: release SDA, sample\n    oe p1, 0\n    oe p0, 0\n    delay 8\n    in p1, lsb\n    oe p0, 1\n    delay 8\n    pull\n    mov osr, osr\n    ldi cnt, 8\n    ; reload data into OSR from ACC path: PULL already filled OSR\ndataloop:\n    mov acc, osr\n    shr acc, 7\n    jz dsda0\n    oe p1, 0\n    jmp dscl\ndsda0:\n    oe p1, 1\ndscl:\n    oe p0, 0\n    delay 8\n    oe p0, 1\n    delay 8\n    shl osr, 1\n    djnz cnt, dataloop\n    oe p1, 0\n    oe p0, 0\n    delay 8\n    in p1, msb\n    oe p0, 1\n    delay 8\n    ; STOP: SDA rise while SCL high\n    oe p1, 1\n    delay 4\n    oe p0, 0\n    delay 8\n    oe p1, 0\n    push\n    halt\n"
+    },
+    {
+      "file": "jtag_idcode.s",
+      "lines": 196,
+      "purpose": "JTAG probe on lane 0, target TAP on lane 1",
+      "source": "; JTAG IDCODE readback (IEEE 1149.1). Lane 0 is the probe, lane 1 a target TAP.\n; Both lanes: P0 = TCK, P1 = TMS, P2 = TDI, P3 = TDO.\n;\n; Host sends the probe two bytes: IR length (1..8) and the IDCODE opcode. The\n; probe resets the TAP, loads the IR, shifts 32 DR bits, pushes them low byte\n; first, and halts in Run-Test/Idle.\n;\n; The target has a 4-bit IR: 0001 = IDCODE 0x1D2C2001 (also after reset), anything\n; else = BYPASS. It drives TDO only while shifting. It is a test partner, not a\n; copy of any real chip: manufacturer field 0 is not an assigned JEDEC number. Once\n; a register has shifted out it sends zeros, so it cannot sit first in a chain.\n\n.org 0\n    oe p0, 1\n    oe p1, 1\n    oe p2, 1\n    ldi wdh, 255\n    ldi wdl, 0          ; phase number\n    ldi cnt, 8          ; five ones reset the TAP; then Idle, Select-DR, Select-IR\n    ldi x, 0xDF\n    ldi y, 0xFF\nclock:\n    mov osr, x          ; TMS and TDI change while TCK is low\n    out p1, lsb\n    mov x, osr\n    mov osr, y\n    out p2, lsb\n    mov y, osr\n    delay 10\n    set p0, 1\n    in p3, lsb          ; the target moved TDO after the last falling edge\n    delay 15\n    set p0, 0\n    djnz cnt, clock\n\n    add wdl, 1\n    ldi cnt, 8\n    ldi x, 0\n    ldi y, 0xFF\n    mov acc, wdl\n    jz stop\n    sub acc, 1\n    jz toshift\n    sub acc, 1\n    jz shiftir\n    sub acc, 1\n    jz todr\n    sub acc, 1\n    jz clock            ; DR bits 0 to 7\n    push\n    sub acc, 1\n    jz clock            ; DR bits 8 to 15\n    sub acc, 1\n    jz clock            ; DR bits 16 to 23\n    sub acc, 1\n    jz lastbyte\n    ldi wdl, 255        ; Update-DR, Run-Test/Idle, then stop\n    ldi cnt, 2\n    ldi x, 1\n    jmp clock\nstop:\n    halt\ntoshift:\n    ldi cnt, 2          ; Capture-IR, Shift-IR\n    jmp clock\nshiftir:\n    pull\n    mov cnt, osr\n    mov acc, osr\n    ldi x, 1            ; TMS high on the last IR bit only\nplace:\n    sub acc, 1\n    jz placed\n    shl x, 1\n    jmp place\nplaced:\n    pull\n    mov y, osr\n    jmp clock\ntodr:\n    ldi cnt, 4          ; Update-IR, Select-DR, Capture-DR, Shift-DR\n    ldi x, 3\n    jmp clock\nlastbyte:\n    ldi x, 0x80         ; leave Shift-DR on bit 31\n    jmp clock\n\n.org 128\n    cfg 1, 1            ; JPIN looks at TMS\n    ldi wdl, 0          ; a state gives up after 65536 clocks without TCK\n    ldi wdh, 0\nreset:\n    ldi x, 1            ; IDCODE is selected by reset\nresetwait:\n    wait rise p0\n    jtmo resetwait\n    jpin resetwait\nrunidle:\n    wait rise p0\n    jtmo quit\n    jnpin runidle\nselectdr:\n    wait rise p0\n    jpin selectir\n    mov acc, x          ; Capture-DR\n    sub acc, 1\n    jz capid\n    ldi osr, 0          ; BYPASS captures a zero\n    wait rise p0\n    jpin exit1byp\nbypass:\n    wait fall p0\n    out p3, lsb\n    oe p3, 1\n    wait rise p0\n    in p2, lsb\n    mov osr, isr\n    shr osr, 7\n    jnpin bypass\nexit1byp:\n    wait fall p0\n    oe p3, 0\n    wait rise p0\n    jpin updatedr\npausebyp:\n    wait rise p0\n    jnpin pausebyp\n    wait rise p0        ; Exit2-DR\n    jpin updatedr\n    jmp bypass\ncapid:\n    ldi osr, 0x01\n    ldi y, 0x20\n    ldi isr, 0x2C\n    ldi acc, 0x1D\n    ldi cnt, 8\n    wait rise p0\n    jpin exit1dr\nshiftdr:\n    wait fall p0\n    out p3, lsb         ; TDO changes on the falling edge\n    oe p3, 1\n    djnz cnt, held\n    ldi cnt, 8\n    mov osr, y\n    mov y, isr\n    mov isr, acc\n    ldi acc, 0\nheld:\n    wait rise p0\n    jnpin shiftdr\nexit1dr:\n    wait fall p0\n    oe p3, 0\n    wait rise p0\n    jpin updatedr\npausedr:\n    wait rise p0\n    jnpin pausedr\n    wait rise p0        ; Exit2-DR\n    jpin updatedr\n    jmp shiftdr\nupdatedr:\n    wait rise p0\n    jnpin runidle\n    jmp selectdr\nselectir:\n    wait rise p0\n    jpin reset\n    ldi osr, 1          ; Capture-IR loads 0001 for TDO\n    ldi isr, 0x10       ; and for an IR scan shorter than four bits\n    wait rise p0\n    jpin exit1ir\nshiftirt:\n    wait fall p0\n    out p3, lsb\n    oe p3, 1\n    wait rise p0\n    in p2, lsb\n    jnpin shiftirt\nexit1ir:\n    wait fall p0\n    oe p3, 0\n    wait rise p0\n    jpin updateir\npauseir:\n    wait rise p0\n    jnpin pauseir\n    wait rise p0        ; Exit2-IR\n    jnpin shiftirt\nupdateir:\n    mov x, isr\n    shr x, 4\n    jmp updatedr\nquit:\n    halt\n"
     },
     {
       "file": "spi_mode0.s",
@@ -776,6 +806,12 @@
       "source": "; SPI controller mode 3: CPOL=1 CPHA=1.\n    ldi wdl, 64\n    oe p0, 1\n    oe p1, 1\n    oe p2, 0\n    oe p3, 1\n    set p0, 1\n    set p3, 0\n    pull\n    ldi cnt, 8\nbitloop:\n    set p0, 0\n    out p1, msb\n    delay 4\n    set p0, 1\n    in p2, msb\n    delay 4\n    djnz cnt, bitloop\n    set p3, 1\n    push\n    halt\n"
     },
     {
+      "file": "uart_loop.s",
+      "lines": 36,
+      "purpose": "uart_loop.s",
+      "source": "; UART loopback: uart_tx.s on lane 0 P0 and uart_rx.s on lane 1, moved to P0.\n; Wire uio[0] to uio[4]. Idle high, 8N1, 16 cycles per bit.\n.org 0\n    ldi wdl, 64\n    ldi wdh, 0\n    oe p0, 1\n    set p0, 1\n    delay 16\n    pull\n    set p0, 0\n    delay 15\n    ldi cnt, 8\ntxbit:\n    out p0, lsb\n    delay 15\n    djnz cnt, txbit\n    set p0, 1\n    delay 15\n    halt\n\n.org 128\n    ldi wdl, 255\n    ldi wdh, 16\n    oe p0, 0\n    wait fall p0\n    ; 2-flop pin sync makes the observed fall late; delay 4 centers the first data bit.\n    delay 4\n    ldi cnt, 8\n    ldi isr, 0\nrxbit:\n    delay 15\n    in p0, lsb\n    djnz cnt, rxbit\n    delay 15\n    push\n    halt\n"
+    },
+    {
       "file": "uart_rx.s",
       "lines": 16,
       "purpose": "8N1 UART receive on lane 0 P1",
@@ -786,8 +822,141 @@
       "lines": 18,
       "purpose": "8N1 UART transmit on lane 0 P0",
       "source": "; UART TX 8N1 on lane 0 pin P0. Bit period = 16 cycles.\n; Host pushes one byte into the lane-0 TX FIFO before START.\n    ldi wdl, 64\n    ldi wdh, 0\n    oe p0, 1\n    set p0, 1\n    delay 16\n    pull\n    set p0, 0\n    delay 15\n    ldi cnt, 8\nbitloop:\n    out p0, lsb\n    delay 15\n    djnz cnt, bitloop\n    set p0, 1\n    delay 15\n    halt\n"
+    },
+    {
+      "file": "usb_ls.s",
+      "lines": 239,
+      "purpose": "Low-speed USB packets: lane 0 sends, lane 1 receives",
+      "source": "; USB low-speed packets at 40 clocks per bit: 1.5 Mbps at 60 MHz.\n; P0 = D+, P1 = D-. Lane 0 sends packets, lane 1 receives them. Lane 0 P2 is low\n; while a packet is on the wire, for a transceiver's active-low output enable.\n; Idle (J) is D- high. See programs/README.md for the wiring a real bus needs.\n;\n; Lane 0 adds SYNC, NRZI, bit stuffing, the CRC, and the end of packet. Host sends\n;   TX FIFO: n, c, then n/8-1 bytes starting with the PID\n;     n = 16 + payload bits (0 sends a bare keep-alive end of packet)\n;     c = 4 * CRC bits + 2  (tokens 22, data 66, handshakes 2)\n; Lane 1 pushes every byte from the PID on, CRC included, then a status byte:\n;   0 good, 1 bad CRC, 2 bit-stuff error. P2 = good, P3 = bad.\n; Host: WR_CRC with CRC-5 for tokens or CRC-16 for data (docs/framing-latency.md).\n\n.org 0\n    set p1, 1\n    oe p0, 1\n    oe p1, 1\n    set p2, 1\n    oe p2, 1\npacket:\n    ldi wdh, 0\n    ldi wdl, 0          ; wait up to 65536 clocks for the next packet\n    pull\n    jtmo done\n    mov x, osr\n    pull\n    mov y, osr\n    set p2, 0\n    mov acc, x\n    jz eop              ; keep-alive\n    ldi isr, 0x80       ; SYNC\n    ldi cnt, 8\n    ldi wdh, 0xAA       ; line level: bit 0 = D+, bit 1 = D-\nbit:\n    mov acc, isr\n    crcstep\n    shl acc, 7\n    jz zero\n    add wdl, 1          ; count ones for stuffing\n    jmp drive\nzero:\n    not wdh\n    ldi wdl, 0\ndrive:\n    mov osr, wdh\n    out p0, lsb         ; bit edge, D- follows one clock later\n    out p1, lsb\n    mov acc, wdl\n    sub acc, 6\n    jnz nostuff\n    delay 32\n    not wdh             ; sixth one: insert a zero\n    ldi wdl, 0\n    mov osr, wdh\n    out p0, lsb\n    out p1, lsb\n    delay 3\nnostuff:\n    shr isr, 1\n    djnz x, more\n    mov x, y            ; payload done: send the CRC\n    shr x, 2\n    mov acc, x\n    jz short\n    mov acc, y\n    shl acc, 6\n    jz covered\n    crcinit             ; empty data packet: drop the SYNC and PID bits\n    jmp loadcrc\ncovered:\n    nop\n    nop\nloadcrc:\n    get isr, crc0\n    ldi cnt, 8\n    delay 15\ncrcbit:\n    mov acc, isr\n    shr isr, 1\n    shl acc, 7\n    jz crczero\n    add wdl, 1\n    jmp crcdrive\ncrczero:\n    not wdh\n    ldi wdl, 0\ncrcdrive:\n    mov osr, wdh\n    out p0, lsb         ; bit edge\n    out p1, lsb\n    mov acc, wdl\n    sub acc, 6\n    jnz crcnostuff\n    delay 32\n    not wdh\n    ldi wdl, 0\n    mov osr, wdh\n    out p0, lsb\n    out p1, lsb\n    delay 3\ncrcnostuff:\n    djnz x, crcmore\n    delay 5\nshort:\n    delay 29\neop:\n    set p0, 0           ; two bits of SE0, then J\n    set p1, 0\n    delay 78\n    set p1, 1\n    delay 40\n    set p2, 1\n    jmp packet\ncrcmore:\n    djnz cnt, crchold\n    get isr, crc1\n    delay 24\n    jmp crcbit\ncrchold:\n    delay 25\n    jmp crcbit\nmore:\n    djnz cnt, hold\n    ldi cnt, 8\n    mov acc, y          ; low bits of Y are 2 after SYNC and 1 after the PID\n    shl acc, 6\n    jz payload\n    crcinit             ; the CRC covers what follows the PID\n    sub y, 1\n    jmp fetch\npayload:\n    delay 3\nfetch:\n    pull\n    mov isr, osr\n    delay 15\n    jmp bit\nhold:\n    delay 24\n    jmp bit\ndone:\n    oe p0, 0\n    oe p1, 0\n    halt\n\n.org 128\n    oe p2, 1\n    oe p3, 1\nlisten:\n    ldi wdh, 0\n    ldi wdl, 0\n    ldi cnt, 8\n    ldi osr, 2          ; 2 = in SYNC, 1 = in PID, 0 = PID done, 128 = payload seen\n    sync rst\n    wait rise p0        ; first K of SYNC\n    jtmo stop\n    set p2, 0\n    set p3, 0\n    ldi wdl, 11         ; edge window: 6 clocks either side\n    delay 3\nsample:\n    ldi isr, 0\n    in p0, msb\n    in p1, msb\n    mov acc, isr\n    jz end              ; both low: SE0\n    sync nrzi p0\n    mov y, acc\n    sync stuff p0\n    jz keep\n    sub acc, 2\n    jnz stufferr\n    delay 14            ; stuffed zero: drop it\n    jmp align\nkeep:\n    mov acc, y\n    crcstep\n    shl y, 7\n    shr x, 1\n    or x\n    djnz cnt, partial\n    ldi cnt, 8\n    mov acc, osr\n    shl acc, 1\n    jz body\n    crcinit\n    sub osr, 1\n    sub acc, 4\n    jz skipsync\n    mov isr, x\n    push                ; PID\n    jmp align\nbody:\n    ldi osr, 128\n    mov isr, x\n    push\n    delay 3\n    jmp align\nskipsync:\n    nop\n    nop\n    jmp align\npartial:\n    delay 11\nalign:\n    wait edge p0        ; every transition restarts the bit clock\n    jtmo sample         ; no transition: a one, so coast\n    delay 5\n    jmp sample\nend:\n    ldi isr, 0\n    mov acc, osr\n    jz good             ; no payload, so no CRC to check\n    get acc, crc0       ; XOR-out is set so a good packet reads zero\n    get y, crc1\n    or acc\n    jz good\n    ldi isr, 1\n    jmp bad\nstufferr:\n    ldi isr, 2\nbad:\n    set p3, 1\n    jmp report\ngood:\n    set p2, 1\nreport:\n    push\n    ldi wdl, 0\nse0:\n    ldi isr, 0          ; skip to the end of the packet\n    in p0, msb\n    in p1, msb\n    mov acc, isr\n    jnz se0\n    wait pin p1 1\n    jmp listen\nstop:\n    halt\n"
+    },
+    {
+      "file": "wire_frame.s",
+      "lines": 288,
+      "purpose": "Binary wire format, both lanes, with SFD lock, CRC-8 and timestamps",
+      "source": "; Dual-lane wire-format demo. Lane 0 TX at PC 0, lane 1 RX parser at PC 128.\n; Host CRC width must be 8 on both lanes. See docs/wire-format.md.\n.org 0\n    oe p0, 1\n    set p0, 1\n    delay 16\n\n    ; (a) valid target: type 0xA1, len 0, CRC 0xC1\n    ldi osr, 0xAA\n    ldi x, 8\nv1a:\n    out p0, lsb\n    delay 3\n    djnz x, v1a\n    ldi osr, 0xD5\n    ldi x, 8\nv1b:\n    out p0, lsb\n    delay 3\n    djnz x, v1b\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\nv1c:\n    out p0, lsb\n    delay 3\n    djnz x, v1c\n    delay 8\n    ldi osr, 0x00\n    ldi x, 8\nv1d:\n    out p0, lsb\n    delay 3\n    djnz x, v1d\n    delay 54\n    ldi osr, 0xC1\n    ldi x, 8\nv1e:\n    out p0, lsb\n    delay 3\n    djnz x, v1e\n    set p0, 1\n    delay 180\n\n    ; (b) bad-SFD noise\n    ldi osr, 0x00\n    ldi x, 8\nbadb:\n    out p0, lsb\n    delay 3\n    djnz x, badb\n    set p0, 1\n    delay 180\n\n    ; (c) truncated / out-of-bounds length: LEN 5, no payload\n    ldi osr, 0xAA\n    ldi x, 8\nooba:\n    out p0, lsb\n    delay 3\n    djnz x, ooba\n    ldi osr, 0xD5\n    ldi x, 8\noobb:\n    out p0, lsb\n    delay 3\n    djnz x, oobb\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\noobe:\n    out p0, lsb\n    delay 3\n    djnz x, oobe\n    delay 8\n    ldi osr, 0x05\n    ldi x, 8\noobf:\n    out p0, lsb\n    delay 3\n    djnz x, oobf\n    set p0, 1\n    delay 180\n\n    ; (d) bit-flipped CRC: 0xC0 instead of 0xC1\n    ldi osr, 0xAA\n    ldi x, 8\nc1a:\n    out p0, lsb\n    delay 3\n    djnz x, c1a\n    ldi osr, 0xD5\n    ldi x, 8\nc1b:\n    out p0, lsb\n    delay 3\n    djnz x, c1b\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\nc1c:\n    out p0, lsb\n    delay 3\n    djnz x, c1c\n    delay 8\n    ldi osr, 0x00\n    ldi x, 8\nc1d:\n    out p0, lsb\n    delay 3\n    djnz x, c1d\n    delay 54\n    ldi osr, 0xC0\n    ldi x, 8\nc1e:\n    out p0, lsb\n    delay 3\n    djnz x, c1e\n    set p0, 1\n    delay 180\n\n    ; (e) subsequent valid frame\n    ldi osr, 0xAA\n    ldi x, 8\nv2a:\n    out p0, lsb\n    delay 3\n    djnz x, v2a\n    ldi osr, 0xD5\n    ldi x, 8\nv2b:\n    out p0, lsb\n    delay 3\n    djnz x, v2b\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\nv2c:\n    out p0, lsb\n    delay 3\n    djnz x, v2c\n    delay 8\n    ldi osr, 0x00\n    ldi x, 8\nv2d:\n    out p0, lsb\n    delay 3\n    djnz x, v2d\n    delay 54\n    ldi osr, 0xC1\n    ldi x, 8\nv2e:\n    out p0, lsb\n    delay 3\n    djnz x, v2e\n    set p0, 1\n    halt\n\n.org 128\n    ; Lane 1 RX parser. Preamble supplies the pe_edge_sync lock edge.\n    ; SFD, type, length, and CRC are sampled at fixed offsets.\n    cfg 2, 1\n    cfg 1, 0\n    ldi wdl, 255\n    ldi wdh, 16\n    oe p0, 0\n    oe p1, 1\n    set p1, 0\n    sync rst\n\nhunt:\n    trigclr 0\n    trigclr 1\n    trigclr 2\n    sync rst\n    sync edge p0\n    jtmo rxdone\n    jpin waitfall\n    jmp locked\nwaitfall:\n    sync edge p0\n    jtmo rxdone\nlocked:\n    ; Skip the 8-bit preamble and land on the first SFD bit.\n    delay 39\n    ldi isr, 0\n    ldi cnt, 8\nsfd:\n    in p0, lsb\n    delay 3\n    djnz cnt, sfd\n    mov acc, isr\n    ldi y, 0xD5\n    xor acc\n    jnz hunt\n    tscap\n    crcinit\n    delay 2\n    ldi isr, 0\n    ldi cnt, 8\ntyp:\n    in p0, lsb\n    mov acc, isr\n    shr acc, 7\n    crcstep\n    djnz cnt, typ\n    mov wdl, isr\n    delay 7\n    ldi isr, 0\n    ldi cnt, 8\nlenb:\n    in p0, lsb\n    mov acc, isr\n    shr acc, 7\n    crcstep\n    djnz cnt, lenb\n    mov x, isr\n    mov acc, x\n    jz skippay\n    sub acc, 1\n    jz pay\n    sub acc, 1\n    jz pay\n    sub acc, 1\n    jz pay\n    sub acc, 1\n    jz pay\n    jmp fault\npay:\n    delay 4\n    ldi cnt, 8\npbits:\n    in p0, lsb\n    mov acc, isr\n    shr acc, 7\n    crcstep\n    djnz cnt, pbits\n    djnz x, pay\nskippay:\n    delay 53\n    ldi isr, 0\n    ldi cnt, 8\ncrcb:\n    in p0, lsb\n    delay 3\n    djnz cnt, crcb\n    get acc, crc0\n    ldi y, 0\n    mov y, isr\n    xor acc\n    jnz fault\n    mov acc, wdl\n    ldi y, 0xA1\n    xor acc\n    jnz hunt\n    get acc, tsl\n    mov isr, acc\n    push\n    get acc, tsh\n    mov isr, acc\n    push\n    trigset 0\n    delay 2\n    trigset 1\n    set p1, 1\n    delay 2\n    set p1, 0\n    trigclr 0\n    trigclr 1\n    ldi wdl, 255\n    get acc, fifo\n    shr acc, 4\n    sub acc, 4\n    jz rxdone\n    jmp hunt\n\nfault:\n    trigset 2\n    set p1, 1\n    delay 2\n    set p1, 0\n    trigclr 2\n    trigclr 0\n    ldi wdl, 255\n    jmp hunt\n\nrxdone:\n    halt\n"
+    },
+    {
+      "file": "wire_frame_tx.s",
+      "lines": 159,
+      "purpose": "Lane 0 transmitter of the wire format",
+      "source": "; Wire-format TX on lane 0. P0 serial, idle high, LSB first, 5-cycle bits.\n; Each byte is followed by delay 8 so the RX parser can check the field.\n; Frame: PRE 0xAA, SFD 0xD5, TYPE, LEN, payload, CRC-8.\n; Demo frames use LEN 0. Host sets CRC width to 8; poly/init stay default.\n; Sequence: valid, bad SFD, truncated/OOB length, CRC fault, valid.\n    oe p0, 1\n    set p0, 1\n    delay 16\n\n    ; (a) valid target: type 0xA1, len 0, CRC 0xC1\n    ldi osr, 0xAA\n    ldi x, 8\nv1a:\n    out p0, lsb\n    delay 3\n    djnz x, v1a\n    ldi osr, 0xD5\n    ldi x, 8\nv1b:\n    out p0, lsb\n    delay 3\n    djnz x, v1b\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\nv1c:\n    out p0, lsb\n    delay 3\n    djnz x, v1c\n    delay 8\n    ldi osr, 0x00\n    ldi x, 8\nv1d:\n    out p0, lsb\n    delay 3\n    djnz x, v1d\n    delay 54\n    ldi osr, 0xC1\n    ldi x, 8\nv1e:\n    out p0, lsb\n    delay 3\n    djnz x, v1e\n    set p0, 1\n    delay 180\n\n    ; (b) bad-SFD noise\n    ldi osr, 0x00\n    ldi x, 8\nbadb:\n    out p0, lsb\n    delay 3\n    djnz x, badb\n    set p0, 1\n    delay 180\n\n    ; (c) truncated / out-of-bounds length: LEN 5, no payload\n    ldi osr, 0xAA\n    ldi x, 8\nooba:\n    out p0, lsb\n    delay 3\n    djnz x, ooba\n    ldi osr, 0xD5\n    ldi x, 8\noobb:\n    out p0, lsb\n    delay 3\n    djnz x, oobb\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\noobe:\n    out p0, lsb\n    delay 3\n    djnz x, oobe\n    delay 8\n    ldi osr, 0x05\n    ldi x, 8\noobf:\n    out p0, lsb\n    delay 3\n    djnz x, oobf\n    set p0, 1\n    delay 180\n\n    ; (d) bit-flipped CRC: 0xC0 instead of 0xC1\n    ldi osr, 0xAA\n    ldi x, 8\nc1a:\n    out p0, lsb\n    delay 3\n    djnz x, c1a\n    ldi osr, 0xD5\n    ldi x, 8\nc1b:\n    out p0, lsb\n    delay 3\n    djnz x, c1b\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\nc1c:\n    out p0, lsb\n    delay 3\n    djnz x, c1c\n    delay 8\n    ldi osr, 0x00\n    ldi x, 8\nc1d:\n    out p0, lsb\n    delay 3\n    djnz x, c1d\n    delay 54\n    ldi osr, 0xC0\n    ldi x, 8\nc1e:\n    out p0, lsb\n    delay 3\n    djnz x, c1e\n    set p0, 1\n    delay 180\n\n    ; (e) subsequent valid frame\n    ldi osr, 0xAA\n    ldi x, 8\nv2a:\n    out p0, lsb\n    delay 3\n    djnz x, v2a\n    ldi osr, 0xD5\n    ldi x, 8\nv2b:\n    out p0, lsb\n    delay 3\n    djnz x, v2b\n    delay 8\n    ldi osr, 0xA1\n    ldi x, 8\nv2c:\n    out p0, lsb\n    delay 3\n    djnz x, v2c\n    delay 8\n    ldi osr, 0x00\n    ldi x, 8\nv2d:\n    out p0, lsb\n    delay 3\n    djnz x, v2d\n    delay 54\n    ldi osr, 0xC1\n    ldi x, 8\nv2e:\n    out p0, lsb\n    delay 3\n    djnz x, v2e\n    set p0, 1\n    halt\n"
     }
   ],
+  "harden": {
+    "commit": "PENDING",
+    "run": "0",
+    "gl_tests": "PENDING",
+    "clock_period_ns": 16.66,
+    "corners": {
+      "slow": {
+        "setup_slack_ns": 2.1919071622598767,
+        "hold_slack_ns": 0.6534362125228942,
+        "setup_violations": 0,
+        "hold_violations": 0,
+        "max_slew": 17,
+        "max_cap": 4,
+        "max_fanout": 7
+      },
+      "typ": {
+        "setup_slack_ns": 7.678011332934911,
+        "hold_slack_ns": 0.31543657467765507,
+        "setup_violations": 0,
+        "hold_violations": 0,
+        "max_slew": 3,
+        "max_cap": 4,
+        "max_fanout": 7
+      },
+      "fast": {
+        "setup_slack_ns": 9.418897040023207,
+        "hold_slack_ns": 0.12798296118471458,
+        "setup_violations": 0,
+        "hold_violations": 0,
+        "max_slew": 0,
+        "max_cap": 4,
+        "max_fanout": 7
+      }
+    },
+    "fmax_estimate_mhz": {
+      "slow": 69.12,
+      "typ": 111.33,
+      "fast": 172.63
+    },
+    "ir_drop": {
+      "VPWR": {
+        "avg_v": "1.11e-05",
+        "worst_v": "1.61e-04",
+        "power_w": "5.65e-03"
+      },
+      "VGND": {
+        "avg_v": "1.03e-05",
+        "worst_v": "1.48e-04",
+        "power_w": "5.65e-03"
+      }
+    },
+    "cells": [
+      {
+        "type": "Fill cells",
+        "count": 82918,
+        "area_um2": 955706
+      },
+      {
+        "type": "Multi-input combinational",
+        "count": 8764,
+        "area_um2": 85670.5
+      },
+      {
+        "type": "SRAM macros",
+        "count": 2,
+        "area_um2": 56254.2
+      },
+      {
+        "type": "Sequential",
+        "count": 1040,
+        "area_um2": 50948.4
+      },
+      {
+        "type": "Timing repair buffer",
+        "count": 2074,
+        "area_um2": 27793
+      },
+      {
+        "type": "Buffer",
+        "count": 1681,
+        "area_um2": 15812.5
+      },
+      {
+        "type": "Clock buffer",
+        "count": 190,
+        "area_um2": 5272.65
+      },
+      {
+        "type": "Inverter",
+        "count": 249,
+        "area_um2": 1389.83
+      },
+      {
+        "type": "Antenna",
+        "count": 16,
+        "area_um2": 87.0912
+      },
+      {
+        "type": "Clock inverter",
+        "count": 3,
+        "area_um2": 19.9584
+      }
+    ],
+    "std_cells": 14017,
+    "core_area_um2": 1208170,
+    "die_area_um2": 1225260,
+    "total_area_um2": 1198950,
+    "route_drc_errors": 0,
+    "lvs_errors": 0,
+    "illegal_overlaps": 46,
+    "power_grid_violations": 13971,
+    "antenna_nets": 0,
+    "active_area_um2": 243244,
+    "active_pct": 20.3
+  },
   "metrics_63b42d5": {
     "commit": "63b42d583b15c136b9c80eaa00a0e850a6d83886",
     "run": "51652944603",
@@ -817,24 +986,6 @@
     "gl_tests": "TESTS=16 PASS=16 FAIL=0 SKIP=0",
     "drc_route": 0,
     "lvs": "Circuits match uniquely"
-  },
-  "metrics_075cc91": {
-    "commit": "075cc919eb1587b0f8431121b0465ba2c1665390",
-    "run": "51626418068",
-    "note": "Baseline recorded in docs/verification.md before PR #21",
-    "fmax_slow_mhz": 72.6329,
-    "fmax_typ_mhz": 116.2226,
-    "fmax_fast_mhz": 177.9922,
-    "setup_slack_slow_ns": 2.131613,
-    "hold_slack_fast_ns": 0.114218,
-    "gl_tests": "TESTS=11 PASS=11 FAIL=0 SKIP=0",
-    "max_slew": 24,
-    "max_cap": 4,
-    "power_w": "3.42e-03",
-    "vpwr_avg_irdrop_v": "6.73e-06",
-    "vpwr_worst_irdrop_v": "1.03e-04",
-    "vgnd_avg_irdrop_v": "6.16e-06",
-    "vgnd_worst_irdrop_v": "8.98e-05"
   },
   "latency": [
     {
@@ -887,7 +1038,7 @@
     {
       "status": "WARN",
       "item": "GeneratePDN PSM-0038",
-      "detail": "Unconnected VPWR shape at (2.880um, 135.860um)-(1721.280um, 136.300um) Metal1, plus 1000 similar warnings. Early PDN check, superseded by post-PSM-view IR-drop."
+      "detail": "Unconnected VPWR shape warnings. Early PDN check, superseded by post-PSM-view IR-drop."
     },
     {
       "status": "WARN",
@@ -902,7 +1053,7 @@
     {
       "status": "WARN",
       "item": "GRT-0281 clk fanout",
-      "detail": "Net clk has a large fanout of 1068 terminals."
+      "detail": "Net clk has a large fanout before clock tree synthesis."
     },
     {
       "status": "WARN",
@@ -912,7 +1063,7 @@
     {
       "status": "WARN",
       "item": "CTS-0041",
-      "detail": "Net net1888 has 1 sink, plus 29 similar warnings."
+      "detail": "Nets with a single sink during clock tree synthesis."
     },
     {
       "status": "WARN",
@@ -931,18 +1082,18 @@
     },
     {
       "status": "WARN",
-      "item": "44 Magic illegal overlaps",
-      "detail": "ERROR_ON_ILLEGAL_OVERLAPS is 0."
+      "item": "46 Magic illegal overlaps",
+      "detail": "Metal4 power stripes over the SRAM LEF obstruction band. The GDS has no Metal4 there. ERROR_ON_ILLEGAL_OVERLAPS is 0."
     },
     {
       "status": "WARN",
       "item": "MaxSlew",
-      "detail": "10 violators on nom_slow_1p08V_125C only."
+      "detail": "17 slow, 3 typ, 0 fast. All are SRAM macro pins."
     },
     {
       "status": "WARN",
       "item": "MaxCap",
-      "detail": "3 violators on all three corners."
+      "detail": "4 violators in each corner. All are SRAM data outputs."
     },
     {
       "status": "WARN",
@@ -957,134 +1108,6 @@
   ],
   "roadmap_open": [
     {
-      "id": 3,
-      "cat": [
-        "Framing"
-      ],
-      "labels": "framing-latency, protocols, priority-high",
-      "title": "[Framing] Streaming programmable CRC/LFSR check and append on the frame path"
-    },
-    {
-      "id": 4,
-      "cat": [
-        "Framing"
-      ],
-      "labels": "framing-latency, protocols, priority-high",
-      "title": "[Framing] Fixed-offset binary wire-format framing/parsing demo with cycle timestamps"
-    },
-    {
-      "id": 5,
-      "cat": [
-        "Framing",
-        "Verification"
-      ],
-      "labels": "framing-latency, verification, priority-high",
-      "title": "[Framing] Deterministic cycle-by-cycle jitter and latency benchmark harness"
-    },
-    {
-      "id": 6,
-      "cat": [
-        "Hardcaml"
-      ],
-      "labels": "hardcaml-equiv, priority-high",
-      "title": "[Hardcaml] Independent OCaml/Hardcaml reference model of Dual-Engine Pin CPU v2"
-    },
-    {
-      "id": 7,
-      "cat": [
-        "Hardcaml",
-        "Verification"
-      ],
-      "labels": "hardcaml-equiv, verification, priority-high",
-      "title": "[Hardcaml] Cycle-by-cycle Hardcaml vs Power-of-Ten Verilog differential co-simulation"
-    },
-    {
-      "id": 8,
-      "cat": [
-        "Hardcaml",
-        "Verification"
-      ],
-      "labels": "hardcaml-equiv, verification, priority-high",
-      "title": "[Hardcaml] Formal equivalence checking (Yosys equiv_make / eqy / SymbiYosys) between Hardcaml and Verilog"
-    },
-    {
-      "id": 9,
-      "cat": [
-        "Verification"
-      ],
-      "labels": "hardcaml-equiv, verification",
-      "title": "[Verification] Constrained-random protocol and instruction fuzzer with seed replay and coverage"
-    },
-    {
-      "id": 10,
-      "cat": [
-        "Verification",
-        "Power of Ten"
-      ],
-      "labels": "verification, power-of-ten",
-      "title": "[Verification] Upgrade formal proofs beyond BMC depth 20 to k-induction and full property suite"
-    },
-    {
-      "id": 11,
-      "cat": [
-        "Silicon"
-      ],
-      "labels": "framing-latency, silicon-gds",
-      "title": "[Silicon] Pipeline half-cycle SRAM fetch path to push timing from 33.3 MHz toward 60 MHz"
-    },
-    {
-      "id": 13,
-      "cat": [
-        "Protocols"
-      ],
-      "labels": "protocols",
-      "title": "[Protocols] Low-speed USB 1.5 Mbps program (NRZI, bit-stuffing, SE0, CRC-5/CRC-16)"
-    },
-    {
-      "id": 14,
-      "cat": [
-        "Protocols",
-        "Framing"
-      ],
-      "labels": "framing-latency, protocols",
-      "title": "[Protocols] 10BASE-T Ethernet 10 Mbps TX/RX program (Manchester, preamble/SFD, CRC-32)"
-    },
-    {
-      "id": 15,
-      "cat": [
-        "Protocols"
-      ],
-      "labels": "protocols",
-      "title": "[Protocols] JTAG/SWD debug-probe example program"
-    },
-    {
-      "id": 16,
-      "cat": [
-        "FPGA/Bench",
-        "Verification"
-      ],
-      "labels": "verification, fpga-bench",
-      "title": "[FPGA Bench] Zybo Z7-20 (XC7Z020-1CLG400C) synthesis script and loopback harness"
-    },
-    {
-      "id": 17,
-      "cat": [
-        "FPGA/Bench",
-        "Protocols"
-      ],
-      "labels": "protocols, fpga-bench",
-      "title": "[Hardware] RP2350 demo-board host reload script and external Pmod schematic/BOM"
-    },
-    {
-      "id": 18,
-      "cat": [
-        "Power of Ten",
-        "Verification"
-      ],
-      "labels": "verification, power-of-ten",
-      "title": "[Power of Ten] Automated NASA/JPL Power of Ten audit gate in CI"
-    },
-    {
       "id": 19,
       "cat": [
         "Submission"
@@ -1095,24 +1118,49 @@
   ],
   "roadmap_done": [
     {
-      "id": "PR #1",
+      "id": "#1",
       "title": "Dual-Engine Pin CPU v2 protocol emulator",
-      "status": "MERGED"
+      "status": "DONE"
     },
     {
-      "id": "PR #20 / #12",
-      "title": "Record verified 075cc91 GDS metrics",
-      "status": "MERGED"
+      "id": "#2 #4",
+      "title": "Cut-through framing and the fixed-offset wire format",
+      "status": "DONE"
     },
     {
-      "id": "PR #21 / #2",
-      "title": "Cut-through framing latency",
-      "status": "MERGED"
+      "id": "#3 #5",
+      "title": "Streaming CRC-5/15/16/32 and the latency and jitter benchmark",
+      "status": "DONE"
     },
     {
-      "id": "main 63b42d5",
-      "title": "Verified GDS, precheck, 16/16 GL, zero-jitter cut-through",
-      "status": "PASS"
+      "id": "#6 #7 #8",
+      "title": "Hardcaml reference model, differential co-simulation, formal equivalence",
+      "status": "DONE"
+    },
+    {
+      "id": "#9 #10 #18",
+      "title": "Fuzzer, unbounded k-induction proofs, Power of Ten audit in CI",
+      "status": "DONE"
+    },
+    {
+      "id": "#11 #12",
+      "title": "60 MHz harden and recorded GDS metrics",
+      "status": "DONE"
+    },
+    {
+      "id": "#13 #14 #15",
+      "title": "USB low speed, Ethernet and JTAG programs. 10 Mbps Ethernet is receive only. SWD is not implemented.",
+      "status": "DONE"
+    },
+    {
+      "id": "#16",
+      "title": "Zybo Z7-20 build and loopback. Not run in Vivado or on the board.",
+      "status": "NOT RUN"
+    },
+    {
+      "id": "#17",
+      "title": "RP2350 loader and Pmod design. Loader simulated; Pmod is a paper design.",
+      "status": "NOT RUN"
     }
   ]
 }

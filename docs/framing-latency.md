@@ -5,7 +5,7 @@
 This note is the cycle budget for Dual-Engine Pin CPU v2 pin-to-lane-to-pin
 paths. Architectural stage counts come from the RTL. Cycle totals under
 **Measured RTL cocotb** were taken from `test/test.py` at the hardened
-`30 ns` clock (`info.yaml` `clock_hz` 33333333). Those totals are simulation
+`16.66 ns` clock (`info.yaml` `clock_hz` 60000000). Those totals are simulation
 measurements, not estimates.
 
 ## Pin-to-lane-to-pin pipeline
@@ -69,7 +69,7 @@ trigger 1, records min/max/last, and counts FIFO stall cycles. `jitter` is
 
 ## Measured RTL cocotb
 
-Clock in the new tests: 30 ns. Each row is min == max over the listed samples.
+Clock: 16.66 ns. Each row is min == max over the listed samples.
 
 | Path | Program | Measured cycles | Samples |
 | --- | --- | --- | --- |
@@ -82,14 +82,12 @@ Clock in the new tests: 30 ns. Each row is min == max over the listed samples.
 | Loopback TX SOF to RX EOF | `cutthru_loop.s` | 48 | `[48, 48, 48, 48]` |
 | Loopback TX SOF interval / RX EOF interval | `cutthru_loop.s` | 59 / 59 | `[59, 59, 59]` |
 
-At 30 ns, 44 cycles is 1320 ns and 2 cycles is 60 ns. Those times are
+At 16.66 ns, 44 cycles is 733 ns and 2 cycles is 33 ns. Those times are
 conversions of the measured cycle counts, not separate timing measurements.
 
-CI gate-level simulation of the merged `63b42d5` netlist, workflow run
-`51652944603`, reported `TESTS=16 PASS=16 FAIL=0 SKIP=0`. The same pin-level
-cut-through assertions passed under `GATES=yes`: TX SOF-to-EOF 44, TX
-SOF-to-SOF 59, RX TRIG_ANY-to-EOF 46, cross-lane 2, pin-forward 6, and
-loopback TX-SOF-to-RX-EOF 48, each with min == max. The `pe_latmon` 47-cycle
+The gate-level simulation in CI makes the same pin-level assertions on the hardened
+netlist: TX SOF-to-EOF 44, TX SOF-to-SOF 59, RX TRIG_ANY-to-EOF 46, cross-lane 2,
+pin-forward 6, and loopback TX-SOF-to-RX-EOF 48, each with min == max. The `pe_latmon` 47-cycle
 row remains an RTL measurement; the gate-level log did not print the
 hierarchical latmon counters.
 
@@ -143,21 +141,21 @@ bits. The CSV holds one row per frame with the start, SFD, CRC-done, and trigger
 clocks.
 
 <!-- bench:begin -->
-Seed 20270118. Clock counts are simulation measurements. Nanoseconds convert the maximum at the hardened clock, 33.33 MHz.
+Seed 20270118. Clock counts are simulation measurements. Nanoseconds convert the maximum at the hardened clock, 60.00 MHz.
 
 | Workload | Kind | Measured path | Frames | Min | Median | p99 | Max | Jitter | Max ns | Frame period | Gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `tx` | nominal | SOF pin to EOF pin | 120 | 44 | 44 | 44 | 44 | 0 | 1320.0 | 59 | 15 |
-| `tx_burst` | nominal, zero idle bits | Marker rise to marker fall | 128 | 61 | 61 | 61 | 61 | 0 | 1830.0 | 64 | 3 |
-| `tx_host_load` | stall | SOF pin to EOF pin | 120 | 44 | 44 | 44 | 44 | 0 | 1320.0 | 59 | 15 |
-| `rx` | nominal | Trigger to EOF pin | 100 | 46 | 46 | 46 | 46 | 0 | 1380.0 | n/a | n/a |
-| `loopback` | nominal | Lane 0 SOF pin to lane 1 EOF pin | 120 | 48 | 48 | 48 | 48 | 0 | 1440.0 | 59 | n/a |
-| `cross_trigger` | cross-lane trigger | Trigger to lane 1 pin | 100 | 2 | 2 | 2 | 2 | 0 | 60.0 | n/a | n/a |
-| `pin_forward` | cross-lane trigger | Trigger to lane halt | 100 | 6 | 6 | 6 | 6 | 0 | 180.0 | n/a | n/a |
-| `crc` | nominal | Frame start to verdict pin | 100 | 664 | 664 | 664 | 664 | 0 | 19920.0 | n/a | n/a |
-| `crc_errors` | error injection | Frame start to verdict pin | 100 | 664 | 664 | 664 | 664 | 0 | 19920.0 | n/a | n/a |
-| `crc_starved` | stall | Frame start to frame end | 40 | 770 | 934 | 1144 | 1144 | 374 | 34320.0 | n/a | n/a |
-| `wire_format` | error injection | Preamble edge to accept pin | 50 | 304 | 304 | 304 | 304 | 0 | 9120.0 | n/a | n/a |
+| `tx` | nominal | SOF pin to EOF pin | 120 | 44 | 44 | 44 | 44 | 0 | 733.3 | 59 | 15 |
+| `tx_burst` | nominal, zero idle bits | Marker rise to marker fall | 128 | 61 | 61 | 61 | 61 | 0 | 1016.7 | 64 | 3 |
+| `tx_host_load` | stall | SOF pin to EOF pin | 120 | 44 | 44 | 44 | 44 | 0 | 733.3 | 59 | 15 |
+| `rx` | nominal | Trigger to EOF pin | 100 | 46 | 46 | 46 | 46 | 0 | 766.7 | n/a | n/a |
+| `loopback` | nominal | Lane 0 SOF pin to lane 1 EOF pin | 120 | 48 | 48 | 48 | 48 | 0 | 800.0 | 59 | n/a |
+| `cross_trigger` | cross-lane trigger | Trigger to lane 1 pin | 100 | 2 | 2 | 2 | 2 | 0 | 33.3 | n/a | n/a |
+| `pin_forward` | cross-lane trigger | Trigger to lane halt | 100 | 6 | 6 | 6 | 6 | 0 | 100.0 | n/a | n/a |
+| `crc` | nominal | Frame start to verdict pin | 100 | 664 | 664 | 664 | 664 | 0 | 11066.7 | n/a | n/a |
+| `crc_errors` | error injection | Frame start to verdict pin | 100 | 664 | 664 | 664 | 664 | 0 | 11066.7 | n/a | n/a |
+| `crc_starved` | stall | Frame start to frame end | 40 | 770 | 934 | 1144 | 1144 | 374 | 19066.7 | n/a | n/a |
+| `wire_format` | error injection | Preamble edge to accept pin | 50 | 304 | 304 | 304 | 304 | 0 | 5066.7 | n/a | n/a |
 
 - `tx_burst`: 64 clocks per frame is exactly 8 bits of 8 clocks, so the data pin never idles. The gap is the marker pin only.
 - `tx_host_load`: Random host commands and FIFO back-pressure during every frame.
@@ -174,6 +172,4 @@ is only as steady as the host.
 
 - `WAIT`-based UART/SPI start detect is data-dependent. Use it for protocol
   edges, not for a fixed tail-latency contract.
-- A full LibreLane harden of this change was not run on the development VM.
-  CI later hardened merge commit `63b42d5`.
-- Hardcaml equivalence is out of scope for this note.
+- Nanoseconds are clock counts times the period. Pad and board delay are not in them.

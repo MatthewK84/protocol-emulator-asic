@@ -16,9 +16,8 @@ The RP2350 on the Tiny Tapeout demo board loads programs over a Mode-0 SPI-like
 host port on `ui[2:0]` and `uo[0]`. After reset, or after the tile is deselected
 and loses power, the host must reload instruction memory before starting a lane.
 
-The hardened clock is 30 ns (33.333333 MHz). The `63b42d5` LibreLane run
-closed setup and hold at that period. The `075cc91` baseline closed the same
-constraint earlier. Documentation site:
+The hardened clock is 60 MHz (16.66 ns). Setup and hold are met in all three corners.
+Documentation site:
 https://matthewk84.github.io/protocol-emulator-asic/
 3D GDS viewer:
 https://matthewk84.github.io/protocol-emulator-asic/viewer/
@@ -36,11 +35,13 @@ https://matthewk84.github.io/protocol-emulator-asic/viewer/
    (`0x08`), then drive `HOST_RUN` high.
 5. Observe protocol pins on `uio[7:0]` and status on `uo[7:1]`.
 
-The cocotb suite in `test/` performs this sequence for UART, SPI modes 0-3,
-open-drain I2C, CRC, cross-lane triggers, watchdog timeout, reload after
-`ena=0`, and the cut-through latency tests. Gate-level simulation of the
-`63b42d5` netlist reported `TESTS=16 PASS=16 FAIL=0 SKIP=0`. The earlier
-`075cc91` gate-level run reported `TESTS=11 PASS=11 FAIL=0 SKIP=0`.
+`host/pe_loader.py` does steps 1 to 4 in MicroPython on the demo board, and
+`programs/README.md` lists what each program expects on its pins and in its FIFOs.
+
+The cocotb suite in `test/` performs this sequence for UART, SPI modes 0-3, open-drain
+I2C, CRC, cross-lane triggers, watchdog timeout, reload after `ena=0`, cut-through
+latency, low-speed USB, JTAG, and Ethernet. CI runs it on the RTL and on the hardened
+netlist. None of this has run on hardware yet.
 
 ![Pinout and host reload sequence](images/pinout-host-reload.png)
 
@@ -48,6 +49,7 @@ open-drain I2C, CRC, cross-lane triggers, watchdog timeout, reload after
 
 - I2C needs external pull-ups on the Pmod. Open-drain is created by driving 0
   and releasing the pin with `OE`.
+- `hardware/pmod/README.md` has a parts list and net tables for a multi-protocol Pmod.
 - USB and 10BASE-T need an external transceiver, 3.3 V level handling, and, for
   10BASE-T, a clock source within ±100 ppm if the demo-board RP2350 clock is
   outside that budget.

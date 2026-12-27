@@ -41,11 +41,11 @@
           </div>
           <div class="panel">
             <h3>Jane Street alignment</h3>
-            <p>The contest asks for a protocol emulator, not a fixed UART/SPI/I2C peripheral. This design keeps framing cycle-exact in software, measures zero-jitter cut-through paths, and leaves Hardcaml equivalence as open issues #6 through #8. Deadline: 18 January 2027, 23:59 AoE. Countdown: <span id="countdown" class="mono">computing</span>.</p>
+            <p>The contest asks for a protocol emulator, not a fixed UART/SPI/I2C peripheral. This design keeps framing cycle-exact in software, measures zero-jitter cut-through paths, and checks the RTL against independent Hardcaml and Rust models. Deadline: 18 January 2027, 23:59 AoE. Countdown: <span id="countdown" class="mono">computing</span>.</p>
           </div>
           <figure class="figure">
             <img src="assets/images/die-floorplan-annotated.png" alt="Annotated floorplan of the Dual-Engine Pin CPU v2 die" data-zoom>
-            <figcaption>Annotated floorplan from the live 63b42d5 GDS render. SRAM macros sit at the bottom left. Active logic sits above them. The right half is mostly fill.</figcaption>
+            <figcaption>Annotated floorplan from the hardened GDS render. SRAM macros sit at the bottom left. Active logic sits above them. The right half is mostly fill.</figcaption>
           </figure>
         </section>
 
@@ -59,12 +59,12 @@
             <img id="die-image" src="assets/images/die-floorplan-annotated.png" alt="Die floorplan" data-zoom>
             <figcaption>Tap or click the image to zoom. Die box 1724.16 x 710.64 um, 8x4 tiles, 1,225,257 um^2.</figcaption>
           </figure>
-          <h3>63b42d5 versus 075cc91</h3>
+          <h3>This harden and the previous one</h3>
           <div class="table-wrap"><table id="run-table"></table></div>
-          <h3>Post-fill cell area, 63b42d5</h3>
+          <h3>Post-fill cell area</h3>
           <figure class="figure">
             <img src="assets/images/silicon-metrics-area-timing.png" alt="Cell area breakdown and LibreLane tool frequency estimates" data-zoom>
-            <figcaption>Left: post-fill area starting at zero. Right: LibreLane Possible Clock Frequencies, labeled as a tool estimate. Claimed clock remains 30 ns / 33.333333 MHz.</figcaption>
+            <figcaption>Left: post-fill area starting at zero. Right: LibreLane Possible Clock Frequencies, labeled as a tool estimate. Claimed clock is 16.66 ns / 60 MHz.</figcaption>
           </figure>
           <div class="table-wrap"><table id="cell-table"></table></div>
           <h3>PVT corners</h3>
@@ -76,7 +76,7 @@
             <h3>SRAM PSM workaround</h3>
             <p>LibreLane 3.1.0 treats the SRAM LEF Metal4 obstruction as metal. Project.SramPsmView cuts that obstruction to the GDS Metal4 for the IR-drop step only. Project.SramPsmRestore puts the PDK masters back afterwards. Project.ExtendPowerStripes follows the Tiny Tapeout CMOS5L SRAM example.</p>
           </div>
-          <h3>Non-blocking warnings, run 51652944603</h3>
+          <h3>Non-blocking warnings</h3>
           <p>LibreLane still printed Flow complete. These warnings did not fail the flow.</p>
           <div class="table-wrap"><table id="warn-table"></table></div>
         </section>
@@ -89,8 +89,8 @@
           </figure>
           <div class="panel">
             <h3>Pipeline and isolation</h3>
-            <p>Each lane owns one SRAM port, so dual-lane fetch has no port contention. Host writes are mirrored. Host reads come from the lane-0 macro while HOST_RUN is low. Macro inputs are registered on the falling edge. Lane 0 resets to PC 0. Lane 1 resets to PC 128.</p>
-            <p>ena=0 or rst_n=0 drives all outputs and output enables to 0. SRAM contents are undefined after power-down. The host must reload IMEM before START.</p>
+            <p>Each lane owns one SRAM port, so dual-lane fetch has no port contention. Host writes are mirrored. Host reads come from the lane-0 macro while HOST_RUN is low. The next PC drives the macro address pins directly, and the macro captures it on the rising edge. Lane 0 resets to PC 0. Lane 1 resets to PC 128.</p>
+            <p>ena=0 drives all outputs and output enables to 0 at once. rst_n=0 clears the protocol pins on the next clock. SRAM contents are undefined after power-down. The host must reload IMEM before START.</p>
           </div>
           <h3>Verilog inventory from info.yaml</h3>
           <div class="table-wrap"><table id="module-table"></table></div>
@@ -126,7 +126,7 @@
           <div class="panel">
             <h3>RP2350 reload sequence</h3>
             <p>1. ena=0 loses tile state. 2. Select the tile and pulse rst_n. 3. Read ID 0xD2C2. 4. Write all 256 IMEM words. 5. START and raise HOST_RUN. HOST_SCK must be slower than clk.</p>
-            <p>ASIC pins are digital 3.3 V. I2C needs external Pmod pull-ups. USB and 10BASE-T need an external transceiver. Zybo Z7-20 work is a plan only; no Vivado numbers are reported.</p>
+            <p>ASIC pins are digital 3.3 V. I2C needs external Pmod pull-ups. USB and 10BASE-T need an external transceiver. The Zybo Z7-20 build has not been run in Vivado; no FPGA numbers are reported.</p>
           </div>
         </section>
 
@@ -134,22 +134,21 @@
           <h2>Framing Latency</h2>
           <figure class="figure">
             <img src="assets/images/framing-latency-timeline.png" alt="Cut-through framing latency timeline" data-zoom>
-            <figcaption>Measured min == max cycle counts at the hardened 30 ns clock. Times are cycle counts times the selected period.</figcaption>
+            <figcaption>Measured min == max cycle counts at the hardened 16.66 ns clock. Times are cycle counts times the selected period.</figcaption>
           </figure>
           <div class="panel">
             <h3>Cycle to time calculator</h3>
             <div class="toolbar">
-              <label>Clock period (ns) <input id="clk-ns" type="number" min="1" step="0.1" value="30"></label>
+              <label>Clock period (ns) <input id="clk-ns" type="number" min="1" step="0.01" value="16.66"></label>
               <label>What-if clock
                 <select id="clk-whatif">
-                  <option value="30">30 ns hardened default</option>
-                  <option value="25">25 ns theoretical scaling only</option>
-                  <option value="20">20 ns theoretical scaling only</option>
-                  <option value="16.666">16.667 ns theoretical scaling only</option>
+                  <option value="16.66">16.66 ns hardened default</option>
+                  <option value="20">20 ns, 50 MHz</option>
+                  <option value="30">30 ns, the earlier harden</option>
                 </select>
               </label>
             </div>
-            <p class="note">What-if clocks are theoretical scaling only, not claimed clock. Claimed hardened clock is 30 ns / 33.333333 MHz.</p>
+            <p class="note">Other clocks only rescale the cycle counts. Claimed hardened clock is 16.66 ns / 60 MHz.</p>
             <div class="table-wrap"><table id="lat-table"></table></div>
           </div>
           <h3>Pin-to-lane-to-pin pipeline</h3>
@@ -206,14 +205,20 @@ cargo test</pre>
         <section class="section" id="verify" data-title="Verification and Power of Ten" hidden>
           <h2>Verification and Power of Ten</h2>
           <div class="table-wrap"><table id="verify-table"></table></div>
-          <h3>Formal bounded BMC</h3>
+          <h3>Formal properties</h3>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Job</th><th>Mode</th><th>Depth</th><th>Status</th><th>Note</th></tr></thead>
+              <thead><tr><th>Job</th><th>Mode</th><th>Induction depth</th><th>Status</th></tr></thead>
               <tbody>
-                <tr><td class="mono">formal/fifo.sby</td><td>BMC</td><td class="num">20</td><td><span class="status ok"><span class="dot"></span>PASS</span></td><td>docs/verification.md local run</td></tr>
-                <tr><td class="mono">formal/watchdog.sby</td><td>BMC</td><td class="num">20</td><td><span class="status ok"><span class="dot"></span>PASS</span></td><td>docs/verification.md local run</td></tr>
-                <tr><td class="mono">formal/latmon.sby</td><td>BMC</td><td class="num">20</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td><td>Job file exists. No recorded PASS in docs/verification.md</td></tr>
+                <tr><td class="mono">crc</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">edge_sync</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">fifo</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">host_loader</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">lane</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">latmon</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">leaf</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">top</td><td>prove, unbounded</td><td class="num">4</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
+                <tr><td class="mono">watchdog</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
               </tbody>
             </table>
           </div>
@@ -224,8 +229,7 @@ cargo test</pre>
               <tbody>
                 <tr><td>Vivado synthesis on Zybo Z7-20</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
                 <tr><td>Physical RP2350 demo-board bench</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
-                <tr><td>Hardcaml equivalence model</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
-                <tr><td>Yosys EQY</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
+                <tr><td>Yosys EQY inside LibreLane</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
               </tbody>
             </table>
           </div>
@@ -233,15 +237,15 @@ cargo test</pre>
           <div class="table-wrap"><table id="pot-table"></table></div>
           <div class="panel">
             <h3>AI tool use</h3>
-            <p>This repository was implemented with the Cursor/Grok coding agent. The agent wrote RTL, the Rust toolchain, tests, documentation, and this Pages site. Silicon numbers for 63b42d5 were read from workflow run 51652944603. Human review is still required before shuttle submission, especially for MaxSlew / MaxCap warnings and hardware bring-up.</p>
+            <p>AI coding agents wrote most of this repository: the Cursor/Grok agent first, then Claude Code. docs/verification.md says which parts, what the author did, and what still needs a human check before submission.</p>
           </div>
         </section>
 
         <section class="section" id="roadmap" data-title="Roadmap" hidden>
-          <h2>Roadmap (#3-#19)</h2>
+          <h2>Roadmap</h2>
           <figure class="figure">
             <img src="assets/images/roadmap-submission-track.png" alt="Submission milestone track" data-zoom>
-            <figcaption>Completed merges on main, open issues #3 through #19, and the 18 January 2027 23:59 AoE deadline.</figcaption>
+            <figcaption>Issues #1 through #18, what is left, and the 18 January 2027 23:59 AoE deadline.</figcaption>
           </figure>
           <div class="toolbar" id="road-filters"></div>
           <div class="table-wrap"><table id="road-table"></table></div>
@@ -260,12 +264,12 @@ cargo test</pre>
           </div>
           <figure class="figure">
             <img src="assets/images/die-render-clean.png" alt="Clean die render" data-zoom>
-            <figcaption>Clean RGB export of the public gds_render.png from the 63b42d5 harden.</figcaption>
+            <figcaption>Clean RGB export of the public gds_render.png from the hardened design.</figcaption>
           </figure>
         </section>
       </main>
       <footer class="footer">
-        Dual-Engine Pin CPU v2 · claimed clock 30 ns / 33.333333 MHz · verified commit 63b42d5 · no analytics · system fonts only
+        Dual-Engine Pin CPU v2 · claimed clock 16.66 ns / 60 MHz · no analytics · system fonts only
       </footer>
     </div>
   </div>

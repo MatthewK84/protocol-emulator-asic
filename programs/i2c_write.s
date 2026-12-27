@@ -1,7 +1,9 @@
 ; I2C controller write of one byte. P0=SCL, P1=SDA, open-drain via OE.
 ; Drive low: SET 0 + OE 1. Release: OE 0. External Pmod pull-ups required.
-; Target address 0x50, data byte supplied in TX FIFO. 100 kHz class delays
-; are shortened here for simulation; scale DELAY for 100/400 kHz on silicon.
+; Target address 0x50, data byte supplied in TX FIFO. The delays
+; are short for simulation: one SCL period is about 25 clocks, 2.4 MHz at 60 MHz.
+; For a real bus, 400 kHz is 150 clocks and 100 kHz is 600 (use DELAY with X), and
+; a DELAY is needed between the SDA change and the SCL release.
     ldi wdl, 64
     set p0, 0
     set p1, 0

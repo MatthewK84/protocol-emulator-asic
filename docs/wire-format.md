@@ -87,13 +87,13 @@ grid.
 
 ## Measured latency
 
-Measured by cocotb `test_wire_frame_loopback` at the 30 ns clock:
+Measured by cocotb `test_wire_frame_loopback` at the 16.66 ns clock:
 
 | Path | Cycles | Samples |
 | --- | --- | --- |
 | TX preamble fall to lane-1 P1 accept | 162 | `[162, 162]` |
 | `pe_latmon` trigger 0 to trigger 1 on accept | 3 | min=max=3, frames=2, jitter=0 |
-| Ingress timestamps of the two valid frames | 23122 then 24632 | progressed |
+| Ingress timestamps of the two valid frames | 38690 then 40200 | progressed |
 
 The two valid frames produced the same 162-cycle ingress-to-accept latency.
 Bad-SFD, out-of-bounds length, and CRC-fault frames did not hang the parser,

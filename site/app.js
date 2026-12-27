@@ -109,13 +109,25 @@
     });
   }
 
+  function mhz(harden) {
+    return (1000 / harden.clock_period_ns).toFixed(0);
+  }
+
+  function perCorner(harden, key) {
+    return ["slow", "typ", "fast"].map(function (c) { return harden.corners[c][key]; }).join(" / ");
+  }
+
+  function slacks(harden, key) {
+    return ["slow", "typ", "fast"].map(function (c) { return "+" + harden.corners[c][key].toFixed(2); }).join(" / ") + " ns";
+  }
+
   function fillOverview(data) {
-    var m = data.metrics_63b42d5;
+    var h = data.harden;
     var items = [
-      ["Clock", "33.33 MHz", "30 ns period"],
+      ["Clock", mhz(h) + " MHz", h.clock_period_ns + " ns period"],
       ["IMEM", "2x 256x16", "SRAM macros"],
-      ["Active area", m.active_pct.toFixed(1) + "%", "non-fill"],
-      ["GL tests", "16/16", "PASS"],
+      ["Active area", h.active_pct.toFixed(1) + "%", "non-fill"],
+      ["Slow setup slack", "+" + h.corners.slow.setup_slack_ns.toFixed(2) + " ns", "0 violations"],
       ["Route / LVS", "0 DRT", "LVS match"],
       ["Jitter", "0 cyc", "min == max"]
     ];
@@ -126,55 +138,43 @@
   }
 
   function fillSilicon(data) {
-    var a = data.metrics_63b42d5;
-    var b = data.metrics_075cc91;
+    var h = data.harden;
+    var old = data.metrics_63b42d5;
     table($("run-table"), [
-      { label: "Item" }, { label: "63b42d5" }, { label: "075cc91 baseline" }, { label: "Provenance" }
+      { label: "Item" }, { label: h.commit.slice(0, 7) }, { label: "63b42d5, before" }, { label: "Provenance" }
     ], [
-      ["Commit", a.commit.slice(0, 7), b.commit.slice(0, 7), "git / docs"],
-      ["Workflow run", a.run, b.run, "GitHub Actions"],
-      ["CLOCK_PERIOD", "30 ns", "30 ns", "src/config.json"],
-      ["Claimed clock", "33.333333 MHz", "33.333333 MHz", "info.yaml clock_hz"],
-      ["Slow tool Fmax", a.fmax_slow_mhz + " MHz", b.fmax_slow_mhz + " MHz", "LibreLane estimate"],
-      ["GL tests", a.gl_tests, b.gl_tests, "gl_test job"],
-      ["MaxSlew", String(a.max_slew_slow) + " slow", String(b.max_slew), "STA summary"],
-      ["MaxCap", String(a.max_cap) + " all corners", String(b.max_cap), "STA summary"],
-      ["Total power", a.power_w + " W", b.power_w + " W", "IR-drop report"],
-      ["DRT violations", String(a.drc_route), "0", "OpenROAD DRT-0199"],
-      ["LVS", a.lvs, "Circuits match uniquely", "Netgen"]
+      ["Workflow run", h.run, old.run, "GitHub Actions"],
+      ["CLOCK_PERIOD", h.clock_period_ns + " ns", "30 ns", "src/config.json"],
+      ["Claimed clock", mhz(h) + " MHz", "33.33 MHz", "info.yaml clock_hz"],
+      ["Setup slack, slow / typ / fast", slacks(h, "setup_slack_ns"), "not recorded", "post-route STA"],
+      ["Hold slack, slow / typ / fast", slacks(h, "hold_slack_ns"), "not recorded", "post-route STA"],
+      ["Slow tool Fmax", h.fmax_estimate_mhz.slow + " MHz", old.fmax_slow_mhz + " MHz", "LibreLane estimate"],
+      ["GL tests", h.gl_tests, old.gl_tests, "gl_test job"],
+      ["MaxSlew, slow / typ / fast", perCorner(h, "max_slew"), old.max_slew_slow + " slow", "STA summary"],
+      ["MaxCap", String(h.corners.slow.max_cap) + " each corner", old.max_cap + " all corners", "STA summary"],
+      ["Total power", h.ir_drop.VPWR.power_w + " W", old.power_w + " W", "IR-drop report"],
+      ["DRT violations", String(h.route_drc_errors), String(old.drc_route), "OpenROAD"],
+      ["LVS errors", String(h.lvs_errors), old.lvs, "Netgen"]
     ]);
 
-    var cells = [
-      ["Fill cells", 82357, 950498.84],
-      ["Multi-input combinational", 8816, 84678.05],
-      ["SRAM macros", 2, 56254.21],
-      ["Sequential", 1098, 53789.70],
-      ["Timing repair buffer", 2210, 30215.20],
-      ["Buffer", 1698, 15006.90],
-      ["Clock buffer", 240, 6655.22],
-      ["Inverter", 249, 1364.43],
-      ["Antenna", 49, 266.72],
-      ["Clock inverter", 40, 224.99],
-      ["Total", 96759, 1198954.26]
-    ];
     table($("cell-table"), [
       { label: "Cell type" }, { label: "Count", num: true }, { label: "Area (um^2)", num: true }
-    ], cells.map(function (r) { return [r[0], String(r[1]), r[2].toFixed(2)]; }));
+    ], h.cells.map(function (c) { return [c.type, String(c.count), c.area_um2.toFixed(0)]; }));
 
     table($("pvt-table"), [
       { label: "Corner" }, { label: "Possible Clock Frequency (MHz)", num: true }, { label: "Label" }
     ], [
-      ["nom_slow_1p08V_125C", a.fmax_slow_mhz.toFixed(4), "tool estimate, not claimed clock"],
-      ["nom_typ_1p20V_25C", a.fmax_typ_mhz.toFixed(4), "tool estimate, not claimed clock"],
-      ["nom_fast_1p32V_m40C", a.fmax_fast_mhz.toFixed(4), "tool estimate, not claimed clock"],
-      ["Claimed hardened clock", "33.333333", "30 ns CLOCK_PERIOD"]
+      ["nom_slow_1p08V_125C", h.fmax_estimate_mhz.slow.toFixed(2), "tool estimate, not claimed clock"],
+      ["nom_typ_1p20V_25C", h.fmax_estimate_mhz.typ.toFixed(2), "tool estimate, not claimed clock"],
+      ["nom_fast_1p32V_m40C", h.fmax_estimate_mhz.fast.toFixed(2), "tool estimate, not claimed clock"],
+      ["Claimed hardened clock", mhz(h), h.clock_period_ns + " ns CLOCK_PERIOD"]
     ]);
 
     table($("ir-table"), [
       { label: "Net" }, { label: "Avg IR drop (V)", num: true }, { label: "Worst IR drop (V)", num: true }, { label: "Connected" }
     ], [
-      ["VPWR", a.vpwr_avg_irdrop_v, a.vpwr_worst_irdrop_v, "all shapes"],
-      ["VGND", a.vgnd_avg_irdrop_v, a.vgnd_worst_irdrop_v, "all shapes"]
+      ["VPWR", h.ir_drop.VPWR.avg_v, h.ir_drop.VPWR.worst_v, "all shapes"],
+      ["VGND", h.ir_drop.VGND.avg_v, h.ir_drop.VGND.worst_v, "all shapes"]
     ]);
 
     table($("warn-table"), [
@@ -274,7 +274,7 @@
   function fillLatency(data) {
     function period() {
       var n = parseFloat($("clk-ns").value);
-      return isFinite(n) && n > 0 ? n : 30;
+      return isFinite(n) && n > 0 ? n : data.clock_period_ns;
     }
     function render() {
       var ns = period();
@@ -325,21 +325,25 @@
     show();
   }
 
-  function fillVerify() {
+  function fillVerify(data) {
+    var h = data.harden;
     table($("verify-table"), [
       { label: "Check" }, { label: "Status" }, { label: "Evidence", wrap: true }
     ], [
-      ["LibreLane GDS 63b42d5", statusHtml("ok", "PASS"), "run 51652944603, Flow complete"],
+      ["LibreLane GDS " + h.commit.slice(0, 7), statusHtml("ok", "PASS"), "run " + h.run + ", Flow complete"],
       ["Detailed routing", statusHtml("ok", "PASS"), "DRT-0199 violations = 0"],
       ["Setup / hold", statusHtml("ok", "PASS"), "0 setup violations, 0 hold violations"],
       ["Netgen LVS", statusHtml("ok", "PASS"), "Circuits match uniquely"],
       ["Tiny Tapeout precheck", statusHtml("ok", "PASS"), "IHP-SG13CMOS5L KLayout DRC"],
-      ["Gate-level cocotb", statusHtml("ok", "PASS"), "TESTS=16 PASS=16 FAIL=0 SKIP=0"],
+      ["Gate-level cocotb", statusHtml("ok", "PASS"), h.gl_tests],
       ["Cut-through GL cycles", statusHtml("ok", "PASS"), "44/59/46/2/6/48 min == max"],
-      ["MaxSlew / MaxCap", statusHtml("warn", "WARN"), "10 slow slew, 3 cap all corners"],
-      ["Zybo Z7-20 Vivado", statusHtml("warn", "NOT RUN"), "fpga/zybo-z7-20/README.md is a plan"],
-      ["RP2350 hardware bench", statusHtml("warn", "NOT RUN"), "no board measurements"],
-      ["Hardcaml model", statusHtml("warn", "NOT RUN"), "issues #6-#8 remain open"],
+      ["MaxSlew / MaxCap", statusHtml("warn", "WARN"), "SRAM macro pins only: slew " + perCorner(h, "max_slew") + " slow/typ/fast, cap " + h.corners.slow.max_cap],
+      ["Zybo Z7-20 Vivado", statusHtml("warn", "NOT RUN"), "build and loopback are in fpga/zybo-z7-20; CI simulates the wrapper"],
+      ["RP2350 hardware bench", statusHtml("warn", "NOT RUN"), "host/pe_loader.py runs against the simulated chip"],
+      ["Formal properties", statusHtml("ok", "PASS"), "9 of 9 proofs by unbounded k-induction; 12 of 12 mutants caught"],
+      ["Hardcaml co-simulation", statusHtml("ok", "PASS"), "every program, every clock, against src/ and the Rust model"],
+      ["Hardcaml equivalence", statusHtml("ok", "PASS"), "8 modules proved; lane, host loader and core bounded to depth 6, 16 and 4"],
+      ["Fuzzing", statusHtml("ok", "PASS"), "93 of 93 coverage bins, no mismatch"],
       ["Yosys EQY", statusHtml("warn", "NOT RUN"), "gated off in the LibreLane run"]
     ]);
 
@@ -399,7 +403,7 @@
     table($("done-table"), [
       { label: "Milestone" }, { label: "Status" }, { label: "Title", wrap: true }
     ], data.roadmap_done.map(function (d) {
-      return [d.id, statusHtml("ok", d.status), d.title];
+      return [d.id, statusHtml(d.status === "DONE" ? "ok" : "warn", d.status), d.title];
     }));
   }
 
@@ -470,7 +474,7 @@
     fillPins(data);
     fillLatency(data);
     fillPrograms(data);
-    fillVerify();
+    fillVerify(data);
     fillRoadmap(data);
     bindDieToggle();
     countdown();

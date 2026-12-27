@@ -35,7 +35,7 @@ MODULE_ROLES = {
     "pe_crc.v": "Programmable bit-serial CRC/LFSR, width 1..32, optional reflect.",
     "pe_edge_sync.v": "Edge, NRZI, stuff, Manchester, and majority helpers.",
     "sram_bb.v": "Black-box declaration of the IHP SRAM macro for synthesis and lint.",
-    "pe_imem.v": "Two 256x16 SRAM macros. Falling-edge address registers.",
+    "pe_imem.v": "Two 256x16 SRAM macros. The next PC drives the address pins directly.",
     "pe_decode.v": "Static field decode of one 16-bit instruction word.",
     "pe_regfile.v": "Eight 8-bit registers. Synchronous write, async read.",
     "pe_trig.v": "Four-line cross-lane trigger bus. SET holds until CLR.",
@@ -140,7 +140,7 @@ PROGRAM_PURPOSE = {
     "spi_mode2.s": "SPI controller mode 2",
     "spi_mode3.s": "SPI controller mode 3",
     "i2c_write.s": "Open-drain I2C write of one byte",
-    "i2c_400k_note.s": "I2C 400 kHz delay template",
+    "i2c_400k_note.s": "I2C address phase at simulation speed; notes for 400 kHz",
     "crc_frame.s": "Host-configured CRC over one byte",
     "cross_trigger.s": "Lane 0 sets trigger 0; lane 1 waits and timestamps",
     "cutthru_tx.s": "Cut-through TX, four identical frames",
@@ -148,6 +148,13 @@ PROGRAM_PURPOSE = {
     "cutthru_loop.s": "Dual-lane cut-through loopback",
     "cutthru_fwd.s": "Pin-forward sample after trigger 0",
     "cutthru_xt.s": "Cross-lane cut-through trigger to lane 1 P0",
+    "crc_stream.s": "Streaming CRC on lane 0 with a verdict from lane 1",
+    "wire_frame.s": "Binary wire format, both lanes, with SFD lock, CRC-8 and timestamps",
+    "wire_frame_tx.s": "Lane 0 transmitter of the wire format",
+    "usb_ls.s": "Low-speed USB packets: lane 0 sends, lane 1 receives",
+    "jtag_idcode.s": "JTAG probe on lane 0, target TAP on lane 1",
+    "eth_10baset.s": "802.3 frames with Manchester coding at 1.5 Mbps, both directions",
+    "eth_10baset_rx.s": "10BASE-T frame check and length at 10 Mbps, receive only",
 }
 
 PIN_GROUPS = {
@@ -242,6 +249,7 @@ def hex_or_dec(token: str) -> str:
 
 
 def build_project_data() -> dict:
+    harden = json.loads((ROOT / "docs" / "harden.json").read_text(encoding="utf-8"))
     info = parse_info_yaml((ROOT / "info.yaml").read_text(encoding="utf-8"))
     isa_params = parse_localparams(ROOT / "src" / "pe_isa.vh")
     host_params = parse_localparams(ROOT / "src" / "pe_host.vh")
@@ -324,6 +332,7 @@ def build_project_data() -> dict:
             }
         )
 
+    slew = [harden["corners"][name]["max_slew"] for name in ("slow", "typ", "fast")]
     return {
         "generated_from": [
             "info.yaml",
@@ -331,12 +340,12 @@ def build_project_data() -> dict:
             "src/pe_host.vh",
             "programs/*.s",
             "src/*.v line counts",
-            "verified 63b42d5 metrics, workflow run 51652944603",
+            "docs/harden.json, written by scripts/harden_summary.py",
         ],
         "project": info["project"],
         "top_module": info["project"].get("top_module"),
-        "clock_hz": int(info["project"].get("clock_hz", "33333333")),
-        "clock_period_ns": 30.0,
+        "clock_hz": int(info["project"]["clock_hz"]),
+        "clock_period_ns": harden["clock_period_ns"],
         "tiles": info["project"].get("tiles"),
         "id_magic": id_magic,
         "deadline": "18 January 2027, 23:59 AoE",
@@ -356,6 +365,7 @@ def build_project_data() -> dict:
         "cfg_indices": group("PE_CFG_"),
         "host_commands": host_cmds,
         "programs": programs,
+        "harden": harden,
         "metrics_63b42d5": {
             "commit": "63b42d583b15c136b9c80eaa00a0e850a6d83886",
             "run": "51652944603",
@@ -386,24 +396,6 @@ def build_project_data() -> dict:
             "drc_route": 0,
             "lvs": "Circuits match uniquely",
         },
-        "metrics_075cc91": {
-            "commit": "075cc919eb1587b0f8431121b0465ba2c1665390",
-            "run": "51626418068",
-            "note": "Baseline recorded in docs/verification.md before PR #21",
-            "fmax_slow_mhz": 72.6329,
-            "fmax_typ_mhz": 116.2226,
-            "fmax_fast_mhz": 177.9922,
-            "setup_slack_slow_ns": 2.131613,
-            "hold_slack_fast_ns": 0.114218,
-            "gl_tests": "TESTS=11 PASS=11 FAIL=0 SKIP=0",
-            "max_slew": 24,
-            "max_cap": 4,
-            "power_w": "3.42e-03",
-            "vpwr_avg_irdrop_v": "6.73e-06",
-            "vpwr_worst_irdrop_v": "1.03e-04",
-            "vgnd_avg_irdrop_v": "6.16e-06",
-            "vgnd_worst_irdrop_v": "8.98e-05",
-        },
         "latency": [
             {"path": "Cross-lane TRIG_ANY to L1 P0", "cycles": 2, "program": "cutthru_xt.s"},
             {"path": "Pin-forward TRIG_ANY to HALT", "cycles": 6, "program": "cutthru_fwd.s"},
@@ -416,44 +408,34 @@ def build_project_data() -> dict:
         "warnings": [
             {"status": "WARN", "item": "PNR_SDC_FILE unset", "detail": "LibreLane used the generic fallback SDC for OpenROAD PnR steps."},
             {"status": "WARN", "item": "SIGNOFF_SDC_FILE unset", "detail": "LibreLane used the generic fallback SDC for signoff STA."},
-            {"status": "WARN", "item": "GeneratePDN PSM-0038", "detail": "Unconnected VPWR shape at (2.880um, 135.860um)-(1721.280um, 136.300um) Metal1, plus 1000 similar warnings. Early PDN check, superseded by post-PSM-view IR-drop."},
+            {"status": "WARN", "item": "GeneratePDN PSM-0038", "detail": "Unconnected VPWR shape warnings. Early PDN check, superseded by post-PSM-view IR-drop."},
             {"status": "WARN", "item": "GeneratePDN PSM-0039", "detail": "Unconnected instance u_core.u_imem.sram0/VDD! at (121.760um, 95.152um), plus 3 similar warnings."},
             {"status": "WARN", "item": "GeneratePDN PSM-0069", "detail": "Grid check for VPWR failed, plus 4 similar warnings. Later IR-drop after Project.SramPsmView reported all VPWR and VGND shapes connected."},
-            {"status": "WARN", "item": "GRT-0281 clk fanout", "detail": "Net clk has a large fanout of 1068 terminals."},
-            {"status": "WARN", "item": "PowerGridViolations", "detail": "13971 power grid violations reported by OpenROAD PSM. Checker text says these may be ignored if LVS passes."},
-            {"status": "WARN", "item": "CTS-0041", "detail": "Net net1888 has 1 sink, plus 29 similar warnings."},
+            {"status": "WARN", "item": "GRT-0281 clk fanout", "detail": "Net clk has a large fanout before clock tree synthesis."},
+            {"status": "WARN", "item": "PowerGridViolations", "detail": f"{harden['power_grid_violations']} power grid violations reported by OpenROAD PSM. Checker text says these may be ignored if LVS passes."},
+            {"status": "WARN", "item": "CTS-0041", "detail": "Nets with a single sink during clock tree synthesis."},
             {"status": "WARN", "item": "DRT-0349", "detail": "LEF58_ENCLOSURE with no CUTCLASS is not supported. Skipping for layer Cont, plus 13 similar warnings."},
             {"status": "WARN", "item": "WireLength threshold", "detail": "Threshold for long wires is not set. The checker was skipped."},
             {"status": "WARN", "item": "VSRC_LOC_FILES unset", "detail": "IR-drop analysis may be inaccurate. Log says the warning may be ignored when the design is not a top-level chip integration."},
-            {"status": "WARN", "item": "44 Magic illegal overlaps", "detail": "ERROR_ON_ILLEGAL_OVERLAPS is 0."},
-            {"status": "WARN", "item": "MaxSlew", "detail": "10 violators on nom_slow_1p08V_125C only."},
-            {"status": "WARN", "item": "MaxCap", "detail": "3 violators on all three corners."},
+            {"status": "WARN", "item": f"{harden['illegal_overlaps']} Magic illegal overlaps", "detail": "Metal4 power stripes over the SRAM LEF obstruction band. The GDS has no Metal4 there. ERROR_ON_ILLEGAL_OVERLAPS is 0."},
+            {"status": "WARN", "item": "MaxSlew", "detail": f"{slew[0]} slow, {slew[1]} typ, {slew[2]} fast. All are SRAM macro pins."},
+            {"status": "WARN", "item": "MaxCap", "detail": f"{harden['corners']['slow']['max_cap']} violators in each corner. All are SRAM data outputs."},
             {"status": "WARN", "item": "KLayout DRC count", "detail": "klayout__drc_error__count not reported because KLayout.DRC was skipped. Precheck supplied the KLayout DRC result."},
             {"status": "WARN", "item": "Magic DRC count", "detail": "magic__drc_error__count not reported because Magic.DRC was skipped."},
         ],
         "roadmap_open": [
-            {"id": 3, "cat": ["Framing"], "labels": "framing-latency, protocols, priority-high", "title": "[Framing] Streaming programmable CRC/LFSR check and append on the frame path"},
-            {"id": 4, "cat": ["Framing"], "labels": "framing-latency, protocols, priority-high", "title": "[Framing] Fixed-offset binary wire-format framing/parsing demo with cycle timestamps"},
-            {"id": 5, "cat": ["Framing", "Verification"], "labels": "framing-latency, verification, priority-high", "title": "[Framing] Deterministic cycle-by-cycle jitter and latency benchmark harness"},
-            {"id": 6, "cat": ["Hardcaml"], "labels": "hardcaml-equiv, priority-high", "title": "[Hardcaml] Independent OCaml/Hardcaml reference model of Dual-Engine Pin CPU v2"},
-            {"id": 7, "cat": ["Hardcaml", "Verification"], "labels": "hardcaml-equiv, verification, priority-high", "title": "[Hardcaml] Cycle-by-cycle Hardcaml vs Power-of-Ten Verilog differential co-simulation"},
-            {"id": 8, "cat": ["Hardcaml", "Verification"], "labels": "hardcaml-equiv, verification, priority-high", "title": "[Hardcaml] Formal equivalence checking (Yosys equiv_make / eqy / SymbiYosys) between Hardcaml and Verilog"},
-            {"id": 9, "cat": ["Verification"], "labels": "hardcaml-equiv, verification", "title": "[Verification] Constrained-random protocol and instruction fuzzer with seed replay and coverage"},
-            {"id": 10, "cat": ["Verification", "Power of Ten"], "labels": "verification, power-of-ten", "title": "[Verification] Upgrade formal proofs beyond BMC depth 20 to k-induction and full property suite"},
-            {"id": 11, "cat": ["Silicon"], "labels": "framing-latency, silicon-gds", "title": "[Silicon] Pipeline half-cycle SRAM fetch path to push timing from 33.3 MHz toward 60 MHz"},
-            {"id": 13, "cat": ["Protocols"], "labels": "protocols", "title": "[Protocols] Low-speed USB 1.5 Mbps program (NRZI, bit-stuffing, SE0, CRC-5/CRC-16)"},
-            {"id": 14, "cat": ["Protocols", "Framing"], "labels": "framing-latency, protocols", "title": "[Protocols] 10BASE-T Ethernet 10 Mbps TX/RX program (Manchester, preamble/SFD, CRC-32)"},
-            {"id": 15, "cat": ["Protocols"], "labels": "protocols", "title": "[Protocols] JTAG/SWD debug-probe example program"},
-            {"id": 16, "cat": ["FPGA/Bench", "Verification"], "labels": "verification, fpga-bench", "title": "[FPGA Bench] Zybo Z7-20 (XC7Z020-1CLG400C) synthesis script and loopback harness"},
-            {"id": 17, "cat": ["FPGA/Bench", "Protocols"], "labels": "protocols, fpga-bench", "title": "[Hardware] RP2350 demo-board host reload script and external Pmod schematic/BOM"},
-            {"id": 18, "cat": ["Power of Ten", "Verification"], "labels": "verification, power-of-ten", "title": "[Power of Ten] Automated NASA/JPL Power of Ten audit gate in CI"},
             {"id": 19, "cat": ["Submission"], "labels": "submission, priority-high", "title": "[Submission] Final Jane Street ASIC competition submission package (due Jan 18, 2027 11:59pm AoE)"},
         ],
         "roadmap_done": [
-            {"id": "PR #1", "title": "Dual-Engine Pin CPU v2 protocol emulator", "status": "MERGED"},
-            {"id": "PR #20 / #12", "title": "Record verified 075cc91 GDS metrics", "status": "MERGED"},
-            {"id": "PR #21 / #2", "title": "Cut-through framing latency", "status": "MERGED"},
-            {"id": "main 63b42d5", "title": "Verified GDS, precheck, 16/16 GL, zero-jitter cut-through", "status": "PASS"},
+            {"id": "#1", "title": "Dual-Engine Pin CPU v2 protocol emulator", "status": "DONE"},
+            {"id": "#2 #4", "title": "Cut-through framing and the fixed-offset wire format", "status": "DONE"},
+            {"id": "#3 #5", "title": "Streaming CRC-5/15/16/32 and the latency and jitter benchmark", "status": "DONE"},
+            {"id": "#6 #7 #8", "title": "Hardcaml reference model, differential co-simulation, formal equivalence", "status": "DONE"},
+            {"id": "#9 #10 #18", "title": "Fuzzer, unbounded k-induction proofs, Power of Ten audit in CI", "status": "DONE"},
+            {"id": "#11 #12", "title": "60 MHz harden and recorded GDS metrics", "status": "DONE"},
+            {"id": "#13 #14 #15", "title": "USB low speed, Ethernet and JTAG programs. 10 Mbps Ethernet is receive only. SWD is not implemented.", "status": "DONE"},
+            {"id": "#16", "title": "Zybo Z7-20 build and loopback. Not run in Vivado or on the board.", "status": "NOT RUN"},
+            {"id": "#17", "title": "RP2350 loader and Pmod design. Loader simulated; Pmod is a paper design.", "status": "NOT RUN"},
         ],
     }
 

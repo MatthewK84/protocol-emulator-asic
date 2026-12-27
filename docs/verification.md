@@ -1,167 +1,74 @@
 # Verification
 
-![Silicon metrics for commit 63b42d5](images/silicon-metrics-area-timing.png)
+![Silicon metrics of the hardened design](images/silicon-metrics-area-timing.png)
 
-## Tiny Tapeout CI on `63b42d5`
+## Tiny Tapeout CI on the hardened commit
 
-Workflow run [51652944603](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/51652944603)
-hardened merge commit `63b42d583b15c136b9c80eaa00a0e850a6d83886` after PR #21.
-The STA constraint was `CLOCK_PERIOD` 30 ns. Claimed clock remains 33.333333 MHz.
+Workflow run [@RUN@](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/@RUN@)
+hardened commit `@COMMIT@` with `CLOCK_PERIOD` 16.66 ns, LibreLane 3.1.0, and the
+`ihp-sg13cmos5l` PDK. [harden.json](harden.json) holds the numbers;
+`scripts/harden_summary.py` wrote it from the run's `GDS_logs` artifact.
 
 | Job | Duration | Result |
 | --- | --- | --- |
-| `gds` | 20m48s | Flow complete |
-| `precheck` | 6m59s | Precheck passed |
-| `gl_test` | 27m47s | `TESTS=16 PASS=16 FAIL=0 SKIP=0` |
-| `viewer` | 17s | GitHub Pages deploy succeeded |
+@JOBS@
 
-- Detailed routing finished with 0 violations.
-- Setup and hold checkers reported no violations on all three corners.
-- LibreLane Possible Clock Frequencies, tool estimates only: slow 75.7136 MHz,
-  typ 121.0560 MHz, fast 185.7374 MHz.
-- Post-fill area: fill 950,498.84 um^2, active non-fill 248,455.42 um^2 (20.7%).
-- IR-drop after `Project.SramPsmView`: VPWR worst 8.84e-05 V, VGND worst 7.35e-05 V,
-  total power 3.43e-03 W, corner `nom_typ_1p20V_25C`.
-- MaxSlew: 10 violators on `nom_slow_1p08V_125C`. MaxCap: 3 violators on all corners.
-- Gate-level cut-through measurements matched the RTL min == max cycle counts
-  44 / 59 / 46 / 2 / 6 / 48.
+| Post-route check | Slow, 1.08 V 125 C | Typical, 1.20 V 25 C | Fast, 1.32 V -40 C |
+| --- | ---: | ---: | ---: |
+@CORNERS@
 
-Documentation site: https://matthewk84.github.io/protocol-emulator-asic/
-3D viewer: https://matthewk84.github.io/protocol-emulator-asic/viewer/
+- Detailed routing: 0 errors. LVS: circuits match. Antenna: 0 violations.
+- Area without fill: @AREA@ um^2, @PCT@ % of the placed and filled area.
+- IR drop, typical corner: worst @VPWR@ V on VPWR and @VGND@ V on VGND, @POWER@ W total.
+- Tool frequency estimates, not claims: @FMAX@ MHz (slow / typical / fast).
 
-## What was run
+[architecture.md](architecture.md#clock) has the clock sweep, the slew and capacitance
+sweep, and what each remaining violation is.
 
-Local environment used for the RTL, formal, and Rust checks:
+## Checks and commands
 
-- Icarus Verilog 12.0
-- Verilator 5.020
-- Yosys 0.33, SymbiYosys 0.72, z3
-- cocotb 2.1.0
-- Rust 1.83.0
-
-Commands and outcomes:
+CI runs all of these on every push, except where noted.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Icarus compile | `iverilog -g2005 -Wall -I src ...` | Clean compile |
-| Verilator lint | `verilator --lint-only -Wall -Wno-DECLFILENAME ...` | Clean after the Tiny Tapeout filename waiver |
-| cocotb RTL | `cd test && make` | `TESTS=11 PASS=11 FAIL=0 SKIP=0` after the SRAM fetch change |
-| Rust fmt | `cargo fmt --check` | Pass |
-| Rust clippy | `cargo clippy --all-targets -- -D warnings` | Pass |
-| Rust test | `cargo test` | 4 tests passed |
-| Formal properties | `python3 formal/run_formal.py` | 9 of 9 PASS, unbounded k-induction; 12 of 12 mutants caught |
+| cocotb on RTL | `cd test && make` | @RTL@ |
+| cocotb on the netlist | `gds` workflow, `gl_test` job | `@GL@` |
+| Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
+| Formal properties | `python3 formal/run_formal.py` | 9 of 9 proved, unbounded; 12 of 12 mutants caught |
+| Differential co-simulation | `python3 scripts/diff_cosim.py` | @COSIM@ |
+| Fuzzing | `python3 scripts/fuzz.py --seed 1 --cases 400` | No mismatch, 93 of 93 coverage bins; new seed every night |
+| Hardcaml equivalence | `python3 formal/equiv/run_equiv.py` | 8 modules proved, 3 bounded |
+| Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | @RUST@ |
+| Lint | `iverilog -g2005 -Wall`, `verilator --lint-only -Wall` | Clean |
+| Power of Ten audit | `python3 scripts/power_of_ten_audit.py` | No unwaived violation |
+| Zybo wrapper | `fpga_wrapper` job in `test.yaml` | Simulation passes; Vivado not run |
+| Demo-board loader | `micropython host/selftest.py` | Passes against a stub of the SDK |
 
-## Tiny Tapeout CI on `075cc91` baseline
+## Harden warnings
 
-Workflow run [51626418068](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/51626418068)
-hardened commit `075cc919eb1587b0f8431121b0465ba2c1665390` with LibreLane 3.1.0
-and PDK `ihp-sg13cmos5l` version `e73adb4045731ddec21634146d536380057f6a26`.
-The STA constraint in that run was `create_clock -period 30.0000`.
+LibreLane finished with these warnings:
 
-| Job | Duration | Result |
-| --- | --- | --- |
-| `gds` | 37m02s | Flow complete |
-| `precheck` | 8m37s | Precheck passed |
-| `gl_test` | 11m55s | `TESTS=11 PASS=11 FAIL=0 SKIP=0` |
-| `viewer` | 21s | GitHub Pages deploy succeeded |
+- Max slew @SLEW@ (slow / typical / fast) and max capacitance @CAP@ in each corner, all on
+  SRAM macro pins, plus @FANOUT@ max-fanout violations.
+- @OVER@ Magic illegal overlaps, from the SRAM LEF obstruction band.
+- `VSRC_LOC_FILES`, `PNR_SDC_FILE`, and `SIGNOFF_SDC_FILE` are unset, so LibreLane uses its
+  own supply locations and constraints file.
+- `GeneratePDN` reports @PGV@ power-grid violations early on. The later
+  IR-drop step reports both nets fully connected, and LVS matches.
+- KLayout and Magic DRC are off inside LibreLane. Precheck runs the full KLayout DRC.
 
-Live viewer: https://matthewk84.github.io/protocol-emulator-asic/
+## Earlier hardens
 
-### GDS, timing, IR drop, and LVS
-
-- Detailed routing finished with `[INFO DRT-0199] Number of violations = 0`.
-  `Check for Routing DRC errors clear.`
-- Setup checker: `No setup violations found`. Hold checker:
-  `No hold violations found`.
-- Slow-corner setup worst slack `+2.131613 ns` on `nom_slow_1p08V_125C`.
-  The worst path is the SRAM fetch into a falling-edge flop: arrival
-  `13.526501 ns`, required `15.658113 ns`, `slack (MET)`.
-- Fast-corner hold worst slack `+0.114218 ns` on `nom_fast_1p32V_m40C`.
-- Typical-corner setup worst slack `+5.998073 ns`; hold worst slack
-  `+0.305919 ns`.
-- LibreLane possible-frequency table: slow `72.6329 MHz`, typ `116.2226 MHz`,
-  fast `177.9922 MHz`. Those figures are tool estimates at the 30 ns
-  constraint. The claimed hardened clock remains 33.333333 MHz.
-- `OpenROAD.IRDropReport` after `Project.SramPsmView`: all shapes on `VPWR`
-  and `VGND` connected. `VPWR` average IR drop `6.73e-06 V`, worst
-  `1.03e-04 V`. `VGND` average IR drop `6.16e-06 V`, worst `8.98e-05 V`.
-  Corner `nom_typ_1p20V_25C`, total power `3.42e-03 W`.
-- Netgen LVS: `Circuits match uniquely.` `Check for LVS errors clear.`
-- Antenna report: `Passed`. Manufacturability DRC in LibreLane is `N/A`
-  because `RUN_KLAYOUT_DRC` and `RUN_MAGIC_DRC` are 0. Full KLayout DRC ran
-  in precheck.
-- Post-fill cell report: 2 macros (`56254.21 um^2`), 82683 fill cells
-  (`951269.96 um^2`), 1094 sequential cells (`53593.75 um^2`), 8826
-  multi-input combinational cells (`85527.19 um^2`), 2138 timing-repair
-  buffers (`28994.11 um^2`), total 96918 instances and `1198954.26 um^2`.
-
-### Precheck
-
-IHP-SG13CMOS5L KLayout DRC settings from the precheck log:
-
-- tables selected: `main`
-- KLayout threads: 2, tiled mode
-- FEOL, BEOL, OFFGRID, ANGLE, PIN, FORBIDDEN, RECOMMENDED: enabled
-- `Minimum DRC enabled: false`
-- `CONNECTIVITY_RULES enabled: true`
-- DRC runtime: `282.58 seconds`
-
-Then:
-
-- `0 zero-area shapes`, `0` total zero-area objects
-- top macro name, forbidden layer, prBoundary, pin, and Verilog syntax
-  checks ran and the job printed
-  `Precheck passed for .../tt_um_matthewk84_dual_pin_cpu.gds`
-
-### Gate-level simulation
-
-cocotb 2.1.0 on Icarus Verilog 13.0, `-DGL_TEST` netlist from this harden:
-
-`TESTS=11 PASS=11 FAIL=0 SKIP=0`, `33723440.01 ns` simulated time in
-`664.78 s`.
-
-## Warnings that did not fail the flow
-
-These are warnings. LibreLane still printed `Flow complete.`
-
-On the `63b42d5` run:
-
-- `Checker.MaxSlewViolations`: Max Slew violations on `nom_slow_1p08V_125C`
-  (10 violators).
-- `Checker.MaxCapViolations`: Max Cap violations on all three corners
-  (3 violators).
-- `'VSRC_LOC_FILES' was not given a value`.
-- `44 Magic Illegal Overlap errors found.`
-- `PNR_SDC_FILE` and `SIGNOFF_SDC_FILE` were unset.
-- Early `GeneratePDN` PSM-0038 / PSM-0039 / PSM-0069 warnings and 13971
-  power-grid violations. The later IR-drop report after the SRAM PSM view
-  said VPWR and VGND were fully connected.
-- KLayout and Magic DRC counts were not reported because those steps were
-  skipped. Precheck supplied the KLayout DRC result.
-
-On the `075cc91` baseline:
-
-- `Checker.MaxSlewViolations`: 24 violators on `nom_slow_1p08V_125C`.
-- `Checker.MaxCapViolations`: 4 violators overall.
-- The same STA summary also lists 4 max-fanout violators. Fanout did not
-  appear as a separate flow-warning banner.
-- `'VSRC_LOC_FILES' was not given a value`, which may make IR-drop analysis
-  inaccurate. The log says this warning may be ignored when the design is
-  not a top-level chip integration.
-- `44 Magic Illegal Overlap errors found.` `ERROR_ON_ILLEGAL_OVERLAPS` is 0.
-- `PNR_SDC_FILE` and `SIGNOFF_SDC_FILE` were unset, so LibreLane used the
-  generic fallback SDC.
-- `OpenROAD.GeneratePDN` reported PSM-0038 / PSM-0039 / PSM-0069 warnings
-  and `Checker.PowerGridViolations` counted 13971 power-grid violations.
-  The later IR-drop report, after the SRAM PSM view, said VPWR and VGND
-  were fully connected. The checker text says those PSM counts may be
-  ignored if LVS passes.
-- LibreLane KLayout DRC and Magic DRC counts were not reported because those
-  steps were skipped. Precheck supplied the KLayout DRC result.
+| Commit | Period | Result | Gate-level |
+| --- | --- | --- | --- |
+| `209f9a1` | 20 ns | Setup failed by 0.862 ns | not run |
+| `8b83fc0` | 25 ns | Setup failed by 0.368 ns | not run |
+| `075cc91` | 30 ns | Setup +2.132 ns, hold +0.114 ns | 11 of 11 |
+| `63b42d5` | 30 ns | 0 setup and hold violations | 16 of 16 |
 
 ## cocotb coverage
 
-The suite is pin-level and GLS-safe under `-DGL_TEST`:
+These tests drive and check pins only, so the same code runs on the netlist:
 
 - reset hygiene and identity read
 - host IMEM write/read
@@ -172,7 +79,16 @@ The suite is pin-level and GLS-safe under `-DGL_TEST`:
 - I2C open-drain ACK path
 - programmable CRC framing
 - cross-lane trigger
-- WAIT watchdog timeout
+- WAIT watchdog timeout, twice in a row
+- cut-through latency with zero jitter, and the wire-format loopback
+- back-to-back `PULL` and `PUSH`, `HOST_STEP`, CRC read after step, and NRZI and
+  Manchester decoding (`test_regressions.py`, one test per silicon bug that was fixed)
+- CRC-5, 15, 16, and 32 golden vectors on pins (`test_crc.py`)
+- low-speed USB, JTAG IDCODE, Ethernet loopback, and 10 Mbps Ethernet receive
+  (`test_protocols.py`)
+
+`test_loader.py` runs `host/pe_loader.py` against the RTL through a stub of the
+demo-board SDK. It is RTL only.
 
 ## Formal properties
 
@@ -233,7 +149,7 @@ Captured fault-injection trace:
 MISMATCH cycle=41 signal=uo_out expected=0xe actual=0xf instr=0x0000 program=crc_frame seed=1
 ```
 
-A local run of all 18 programs compared 515948 cycles with 100% pin and
+A local run of all 24 programs compared @COSIMCYC@ cycles with 100% pin and
 architectural agreement between `src/`, Hardcaml, and the Rust model.
 
 The Rust model is checked on every program and every clock. The testbench writes
@@ -314,18 +230,35 @@ MUTATION CAUGHT
 - Vivado synthesis or implementation on the Zybo Z7-20, or any run on the board.
   `fpga/zybo-z7-20/` holds the build, and CI only simulates its wrapper
 - Physical RP2350 demo-board hardware bench test
-- Yosys EQY equivalence check (`Yosys.EQY` was gated off in the LibreLane run)
+- Any protocol program against a real USB, JTAG, Ethernet, SPI, or I2C device. Each was
+  tested against a model written from the standard, by the same agent as the program
+- The Pmod: it is a parts list and net tables, not a built board
+- Yosys EQY inside LibreLane (`Yosys.EQY` was gated off). The Hardcaml equivalence
+  above is a separate check
 
 No FPGA benchmark numbers are reported.
 
 ## AI tool use
 
-Jane Street asks entrants to describe AI assistance. This repository was
-implemented with the Cursor/Grok coding agent. The agent wrote RTL, the Rust
-toolchain, tests, and documentation, then ran the local checks listed above.
-The `075cc91` and `63b42d5` GDS, precheck, gate-level, and viewer numbers in
-this file were read from those commits' GitHub Actions logs and the matching
-run artifacts. The documentation graphics and Pages site were also produced
-with the same agent.
-Human review is still required before a shuttle submission, especially for
-the remaining MaxSlew / MaxCap warnings and silicon bring-up.
+Jane Street asks entrants to describe AI assistance. AI coding agents wrote most of this
+repository, in two stages.
+
+1. **Cursor/Grok agent** (merged pull requests up to #27): the first RTL, the Rust
+   toolchain, the cut-through and wire-format work, the Hardcaml model, differential
+   co-simulation, equivalence checks, the audit script, and the documentation site.
+2. **Claude Code** (commits after pull request #27): the 60 MHz fetch path, the unbounded
+   proofs and mutation check, the fuzzer, streaming CRC, the benchmark, the USB, JTAG, and
+   Ethernet programs, the Zybo build, the RP2350 loader, the Pmod design, the harden
+   sweeps, and this documentation pass.
+
+The second stage found and fixed bugs in the first: the `SYNC` bit helpers did not decode
+per bit, back-to-back FIFO instructions were wrong, a second watchdog timeout fired at
+once, `HOST_STEP` never executed, and a CRC read right after a step was stale.
+
+The author set the goals, approved the plan for the second stage, and merged the first stage.
+The agents ran the checks listed here, and the silicon numbers are read from GitHub
+Actions artifacts, not typed from memory.
+
+What an agent cannot vouch for, and a person should check before submission: the SRAM pin
+violations listed above, the parts and pin numbers in `hardware/pmod/README.md` marked as
+unconfirmed, and anything on real hardware.
