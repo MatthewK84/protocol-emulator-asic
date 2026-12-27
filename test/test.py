@@ -13,7 +13,7 @@ from cocotb.triggers import ClockCycles, RisingEdge, Timer
 ROOT = Path(__file__).resolve().parents[1]
 PROG = ROOT / "programs"
 GATES = os.getenv("GATES", "no").lower() == "yes"
-HARDENED_CLOCK_NS = 30
+HARDENED_CLOCK_NS = 16.66
 
 # Host pin map
 SCK = 0
@@ -47,8 +47,9 @@ def load_hex(name: str):
 
 
 class Host:
-    def __init__(self, dut):
+    def __init__(self, dut, gap=6):
         self.dut = dut
+        self.gap = gap  # clocks per SCK phase; RD_IMEM needs 4, other commands 2
         self.ui = 0x02  # CS_N idle high
 
     def _drive(self):
@@ -69,12 +70,12 @@ class Host:
         for i in range(8):
             bit = (mosi_byte >> (7 - i)) & 1
             await self.set_bit(MOSI, bit)
-            await self.settle(6)
+            await self.settle(self.gap)
             await self.set_bit(SCK, 1)
-            await self.settle(6)
+            await self.settle(self.gap)
             miso = (miso << 1) | (int(self.dut.uo_out.value) & 1)
             await self.set_bit(SCK, 0)
-            await self.settle(6)
+            await self.settle(self.gap)
         return miso
 
     async def begin(self):
@@ -105,6 +106,12 @@ class Host:
     async def write_imem(self, words):
         for addr, word in enumerate(words):
             await self.cmd(H_WR_IMEM, [addr, (word >> 8) & 0xFF, word & 0xFF])
+
+    async def write_imem_word(self, addr, word):
+        await self.cmd(0x02, [addr, (word >> 8) & 0xFF, word & 0xFF])
+
+    async def write_crc(self, lane, field, word):
+        await self.cmd(0x0C, [lane, field, *word.to_bytes(4, "big")])
 
     async def read_imem(self, addr):
         d = await self.cmd(H_RD_IMEM, [addr], read_n=2)
@@ -143,7 +150,7 @@ async def reset_dut(dut):
 
 
 async def boot_program(dut, hex_name, mask=0x01):
-    host = Host(dut)
+    host = Host(dut, gap=4)
     await host.run(False)
     words = load_hex(hex_name)
     await host.write_imem(words)
@@ -168,6 +175,19 @@ async def test_host_load_and_readback(dut):
     await host.cmd(H_WR_IMEM, [0, 0x88, 0x00])  # HALT
     got = await host.read_imem(0)
     assert got == 0x8800, hex(got)
+
+
+@cocotb.test()
+async def test_host_spi_rate_limit(dut):
+    """Four clocks per SCK phase is the documented floor for every command."""
+    await reset_dut(dut)
+    host = Host(dut, gap=4)
+    words = {0: 0xA5C3, 1: 0x5A3C, 254: 0x8001, 255: 0x7FFE}
+    for addr, word in words.items():
+        await host.write_imem_word(addr, word)
+    for addr, word in words.items():
+        assert await host.read_imem(addr) == word, hex(addr)
+    assert await host.read_id() == 0xD2C2
 
 
 @cocotb.test()
@@ -475,15 +495,21 @@ def _assert_zero_jitter(name, samples):
     return lo
 
 
-async def reset_dut_hardened(dut):
+async def pulse_reset(dut):
+    """Reset on the running clock. The SRAM keeps its contents."""
     dut.ena.value = 1
     dut.ui_in.value = 0x02
     dut.uio_in.value = 0x00
     dut.rst_n.value = 0
-    cocotb.start_soon(Clock(dut.clk, HARDENED_CLOCK_NS, unit="ns").start())
     await ClockCycles(dut.clk, 8)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 8)
+
+
+async def reset_dut_hardened(dut):
+    """Start the clock and reset. Call once per test: a second clock would fight the first."""
+    cocotb.start_soon(Clock(dut.clk, HARDENED_CLOCK_NS, unit="ns").start())
+    await pulse_reset(dut)
 
 
 def rtl_latmon(dut):
@@ -558,8 +584,9 @@ async def test_cutthru_tx_zero_jitter(dut):
 @cocotb.test()
 async def test_cutthru_rx_zero_jitter(dut):
     latencies = []
+    await reset_dut_hardened(dut)
     for run in range(4):
-        await reset_dut_hardened(dut)
+        await pulse_reset(dut)
         host, _ = await boot_program(dut, "cutthru_rx.hex")
         # Hold a stable RX pattern so sampling is independent of WAIT alignment.
         dut.uio_in.value = 0x01
@@ -590,8 +617,9 @@ async def test_cutthru_rx_zero_jitter(dut):
 @cocotb.test()
 async def test_cutthru_cross_lane_zero_jitter(dut):
     latencies = []
+    await reset_dut_hardened(dut)
     for run in range(4):
-        await reset_dut_hardened(dut)
+        await pulse_reset(dut)
         host, _ = await boot_program(dut, "cutthru_xt.hex", mask=0x03)
         await host.start(0x03)
         await host.set_bit(RUN, 1)
@@ -628,8 +656,9 @@ async def test_cutthru_cross_lane_zero_jitter(dut):
 @cocotb.test()
 async def test_cutthru_pin_forward_zero_jitter(dut):
     latencies = []
+    await reset_dut_hardened(dut)
     for run, level in enumerate((1, 0, 1, 0)):
-        await reset_dut_hardened(dut)
+        await pulse_reset(dut)
         host, _ = await boot_program(dut, "cutthru_fwd.hex")
         dut.uio_in.value = 0x02 if level else 0x00  # P1 settled before START
         await host.start(0x01)

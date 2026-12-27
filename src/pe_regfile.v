@@ -73,14 +73,16 @@ module pe_regfile (
   end
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
-    if (!rst_n) begin
+    if (f_past_valid && !$past(rst_n)) begin
       assert (r0 == 8'd0);
       assert (r7 == 8'd0);
     end
-    if (rst_n) begin
-      assert (acc == r0);
-    end
+    assert (acc == r0);
   end
 `endif
 endmodule

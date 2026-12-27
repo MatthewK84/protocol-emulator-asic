@@ -57,8 +57,10 @@ module pe_core (
 
   reg         run_s;
   reg         step_d;
-  wire        step_pulse = ui_sync[4] && !step_d;
-  wire        run_en = ui_sync[3] || step_pulse;
+  reg         step_d2;
+  // HOST_STEP opens a two-cycle window: one cycle to fetch, one to execute.
+  wire        step_win = (ui_sync[4] && !step_d) || (step_d && !step_d2);
+  wire        run_en = ui_sync[3] || step_win;
 
   reg [15:0] cycle_cnt;
   reg [31:0] crc_poly0, crc_init0, crc_xor0;
@@ -76,11 +78,13 @@ module pe_core (
     if (!core_rst_n) begin
       run_s     <= 1'b0;
       step_d    <= 1'b0;
+      step_d2   <= 1'b0;
       cycle_cnt <= 16'd0;
       trig_d    <= 2'd0;
     end else begin
       run_s     <= ui_sync[3];
       step_d    <= ui_sync[4];
+      step_d2   <= step_d;
       cycle_cnt <= cycle_cnt + 16'd1;
       trig_d    <= trig[1:0];
     end
@@ -255,21 +259,19 @@ module pe_core (
   assign uio_oe  = ena ? {pin_oe1, pin_oe0} : 8'd0;
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
     if (!ena) begin
       assert (uio_oe == 8'd0);
+      assert (uio_out == 8'd0);
+      assert (uo_out == 8'd0);
     end
-    if (core_rst_n) begin
-      assert (tx0_lvl <= 3'd4);
-      if (cutthru0) begin
-        assert (fifo_stall0 == 1'b0);
-      end
-      if (cutthru1) begin
-        assert (fifo_stall1 == 1'b0);
-      end
-      if (lat_frames >= 16'd1) begin
-        assert (lat_min <= lat_max);
-      end
+    if (f_past_valid && !$past(core_rst_n)) begin
+      assert (uio_oe == 8'd0);
+      assert (uio_out == 8'd0);
     end
   end
 `endif

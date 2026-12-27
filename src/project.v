@@ -55,12 +55,17 @@ module tt_um_matthewk84_dual_pin_cpu (
   );
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
-    if (!rst_n || !ena) begin
+    if (!ena) begin
       assert (uio_oe == 8'd0);
     end
-    if (ena) begin
-      assert (uo_out[1] == uo_out[1]);
+    if (f_past_valid && !$past(rst_n)) begin
+      assert (uio_oe == 8'd0);
+      assert (uio_out == 8'd0);
     end
   end
 `endif

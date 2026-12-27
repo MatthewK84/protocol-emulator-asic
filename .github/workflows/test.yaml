@@ -35,6 +35,11 @@ jobs:
           make
           python -m cocotb_tools.check_results results.xml
 
+      - name: Demo-board loader on MicroPython
+        run: |
+          sudo apt-get install -y micropython
+          micropython host/selftest.py
+
       - name: Test Summary
         uses: test-summary/action@v2.6
         with:
@@ -50,6 +55,48 @@ jobs:
             test/tb.fst
             test/results.xml
             test/output/*
+
+  bench:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install Icarus and cocotb
+        run: |
+          sudo apt-get update && sudo apt-get install -y iverilog
+          pip install -r test/requirements.txt
+
+      - name: Latency benchmark
+        run: |
+          make -C test -j4 bench
+          cat test/output/bench.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench
+          path: test/output/bench.*
+
+  fpga_wrapper:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install Icarus
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+
+      - name: Pins, ports, and loopback simulation
+        run: |
+          python3 fpga/zybo-z7-20/check.py
+          python3 fpga/zybo-z7-20/sim/run_sim.py
 
   lint:
     runs-on: ubuntu-26.04
@@ -109,3 +156,18 @@ jobs:
 
       - name: Power of Ten audit self-tests
         run: python3 -m unittest scripts/test_power_of_ten_audit.py
+
+  formal:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install OSS CAD Suite
+        uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Unbounded proofs and mutants
+        run: python3 formal/run_formal.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

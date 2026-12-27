@@ -33,7 +33,7 @@ WAIVERS = [
     {
         "file": "src/pe_lane.v",
         "rule": "R4_LENGTH",
-        "symbol": "always@243",
+        "symbol": "always@273",
         "reason": (
             "Register-file write decode stays in one combinational always so "
             "the single-cycle ISA writeback contract is visible in one place."
@@ -43,7 +43,7 @@ WAIVERS = [
     {
         "file": "src/pe_lane.v",
         "rule": "R4_LENGTH",
-        "symbol": "always@331",
+        "symbol": "always@360",
         "reason": (
             "The cycle-exact execute case is kept together; splitting it "
             "across files would hide the ISA timing contract."

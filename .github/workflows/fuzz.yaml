@@ -1,0 +1,65 @@
+name: fuzz
+# Push and pull request: a fixed seed, so a failure is always about the change.
+# Nightly: a new seed each day, and a bigger budget.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Seed to replay
+        default: "1"
+      cases:
+        description: Number of cases
+        default: "400"
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fuzz:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Setup OCaml
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.2.1"
+          dune-cache: true
+
+      - name: Install Hardcaml packages
+        run: opam install -y dune hardcaml hardcaml_waveterm core ppx_hardcaml ppx_expect
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Icarus Verilog
+        run: sudo apt-get update && sudo apt-get install -y iverilog
+
+      - name: Fuzz
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          SEED: ${{ inputs.seed }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          eval $(opam env)
+          case "$EVENT" in
+            schedule) SEED=$(date -u +%Y%m%d); CASES=4000 ;;
+            workflow_dispatch) ;;
+            *) SEED=1; CASES=400 ;;
+          esac
+          python3 scripts/fuzz.py --seed "$SEED" --cases "$CASES" | tee fuzz.log
+          sed -n '/^Fuzz seed/,$p' fuzz.log >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the shrunk failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-failure
+          path: |
+            fuzz.log
+            test/regressions/fuzz_*

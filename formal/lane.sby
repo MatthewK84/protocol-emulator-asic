@@ -1,0 +1,21 @@
+[options]
+mode prove
+depth 3
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_decode.v pe_regfile.v pe_alu.v pe_watchdog.v pe_crc.v pe_edge_sync.v pe_lane.v lane_props.v
+prep -flatten -top lane_props
+
+[files]
+../src/pe_decode.v
+../src/pe_regfile.v
+../src/pe_alu.v
+../src/pe_watchdog.v
+../src/pe_crc.v
+../src/pe_edge_sync.v
+../src/pe_lane.v
+../src/pe_isa.vh
+props/lane_props.v

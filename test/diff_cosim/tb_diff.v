@@ -9,18 +9,7 @@ module tb_diff;
   reg [7:0] ui_in;
   reg [7:0] uio_in;
 
-  wire [7:0] g_uo, g_uio, g_oe;
-  wire [7:0] h_uo, h_uio, h_oe;
   wire [7:0] h_uo_cmp;
-
-  wire [7:0] h_pc0, h_pc1;
-  wire [63:0] h_regs0, h_regs1;
-  wire [2:0] h_tx0, h_tx1, h_rx0, h_rx1;
-  wire [31:0] h_crc0, h_crc1;
-  wire [16:0] h_wd0, h_wd1;
-  wire [3:0] h_trig, h_tset0, h_tclr0, h_tset1, h_tclr1;
-  wire [15:0] h_ins0, h_ins1;
-
   integer cycle;
   integer run_cycles;
   integer seed;
@@ -28,10 +17,13 @@ module tb_diff;
   integer inject_cycle;
   integer mask;
   integer tx0;
+  integer txn;
+  integer tx_i;
+  reg [63:0] txw;
   integer crc8;
   integer stim;
   integer spi_mode;
-  integer dump_fd;
+  integer trace_fd;
   integer hex_fd;
   integer i;
   integer k;
@@ -59,24 +51,12 @@ module tb_diff;
   integer bit;
   reg [15:0] words [0:255];
   reg [1023:0] hex_path;
-  reg [1023:0] dump_path;
+  reg [1023:0] trace_path;
   reg [1023:0] prog_name;
   wire [7:0] inj_uo;
 
-  tt_um_matthewk84_dual_pin_cpu gold (
-      .ui_in(ui_in), .uo_out(g_uo), .uio_in(uio_in), .uio_out(g_uio),
-      .uio_oe(g_oe), .ena(ena), .clk(clk), .rst_n(rst_n)
-  );
-
-  hc_tt_um_matthewk84_dual_pin_cpu_dbg hc (
-      .ui_in(ui_in), .uo_out(h_uo), .uio_in(uio_in), .uio_out(h_uio),
-      .uio_oe(h_oe), .ena(ena), .clk(clk), .rst_n(rst_n),
-      .pc0(h_pc0), .pc1(h_pc1), .regs0(h_regs0), .regs1(h_regs1),
-      .tx0_lvl(h_tx0), .tx1_lvl(h_tx1), .rx0_lvl(h_rx0), .rx1_lvl(h_rx1),
-      .crc0(h_crc0), .crc1(h_crc1), .wd0(h_wd0), .wd1(h_wd1), .trig(h_trig),
-      .tset0(h_tset0), .tclr0(h_tclr0), .tset1(h_tset1), .tclr1(h_tclr1),
-      .ins0(h_ins0), .ins1(h_ins1)
-  );
+  `include "dut_pair.vh"
+  `include "core_trace.vh"
 
   assign inj_uo = (inject != 0 && cycle == inject_cycle) ? (h_uo ^ 8'h01) : h_uo;
   assign h_uo_cmp = inj_uo;
@@ -97,74 +77,12 @@ module tb_diff;
     end
   endtask
 
-  task check_eq;
-    input [255:0] name;
-    input [63:0] expv;
-    input [63:0] actv;
-    begin
-      if (expv !== actv) fail_sig(name, expv, actv);
-    end
-  endtask
-
-  task compare_cycle;
-    begin
-      cycle = cycle + 1;
-      check_eq("uo_out", g_uo, h_uo_cmp);
-      check_eq("uio_out", g_uio, h_uio);
-      check_eq("uio_oe", g_oe, h_oe);
-      check_eq("pc0", gold.u_core.u_lane0.pc, h_pc0);
-      check_eq("pc1", gold.u_core.u_lane1.pc, h_pc1);
-      check_eq("regs0", {gold.u_core.u_lane0.u_rf.r7, gold.u_core.u_lane0.u_rf.r6,
-                         gold.u_core.u_lane0.u_rf.r5, gold.u_core.u_lane0.u_rf.r4,
-                         gold.u_core.u_lane0.u_rf.r3, gold.u_core.u_lane0.u_rf.r2,
-                         gold.u_core.u_lane0.u_rf.r1, gold.u_core.u_lane0.u_rf.r0}, h_regs0);
-      check_eq("regs1", {gold.u_core.u_lane1.u_rf.r7, gold.u_core.u_lane1.u_rf.r6,
-                         gold.u_core.u_lane1.u_rf.r5, gold.u_core.u_lane1.u_rf.r4,
-                         gold.u_core.u_lane1.u_rf.r3, gold.u_core.u_lane1.u_rf.r2,
-                         gold.u_core.u_lane1.u_rf.r1, gold.u_core.u_lane1.u_rf.r0}, h_regs1);
-      check_eq("tx0_lvl", gold.u_core.u_tx0.level, h_tx0);
-      check_eq("tx1_lvl", gold.u_core.u_tx1.level, h_tx1);
-      check_eq("rx0_lvl", gold.u_core.u_rx0.level, h_rx0);
-      check_eq("rx1_lvl", gold.u_core.u_rx1.level, h_rx1);
-      check_eq("crc0", gold.u_core.u_lane0.u_crc.crc, h_crc0);
-      check_eq("crc1", gold.u_core.u_lane1.u_crc.crc, h_crc1);
-      check_eq("wd0", gold.u_core.u_lane0.u_wd.count, h_wd0);
-      check_eq("wd1", gold.u_core.u_lane1.u_wd.count, h_wd1);
-      check_eq("trig", gold.u_core.u_trig.trig, h_trig);
-      check_eq("tset0", gold.u_core.u_lane0.trig_set, h_tset0);
-      check_eq("tclr0", gold.u_core.u_lane0.trig_clr, h_tclr0);
-      check_eq("tset1", gold.u_core.u_lane1.trig_set, h_tset1);
-      check_eq("tclr1", gold.u_core.u_lane1.trig_clr, h_tclr1);
-      if (dump_fd != 0) begin
-        $fwrite(dump_fd,
-                "%0d %02h %02h %02h %02h %02h %02h %02h %04h %04h %016h %016h %0d %0d %0d %0d %08h %08h %05h %05h %0h %0h %0h %0h %0h %02h %02h\n",
-                cycle, g_uo, g_uio, g_oe, ui_in, uio_in, gold.u_core.u_lane0.pc,
-                gold.u_core.u_lane1.pc, gold.u_core.ins0, gold.u_core.ins1,
-                {gold.u_core.u_lane0.u_rf.r7, gold.u_core.u_lane0.u_rf.r6,
-                 gold.u_core.u_lane0.u_rf.r5, gold.u_core.u_lane0.u_rf.r4,
-                 gold.u_core.u_lane0.u_rf.r3, gold.u_core.u_lane0.u_rf.r2,
-                 gold.u_core.u_lane0.u_rf.r1, gold.u_core.u_lane0.u_rf.r0},
-                {gold.u_core.u_lane1.u_rf.r7, gold.u_core.u_lane1.u_rf.r6,
-                 gold.u_core.u_lane1.u_rf.r5, gold.u_core.u_lane1.u_rf.r4,
-                 gold.u_core.u_lane1.u_rf.r3, gold.u_core.u_lane1.u_rf.r2,
-                 gold.u_core.u_lane1.u_rf.r1, gold.u_core.u_lane1.u_rf.r0},
-                gold.u_core.u_tx0.level, gold.u_core.u_tx1.level,
-                gold.u_core.u_rx0.level, gold.u_core.u_rx1.level,
-                gold.u_core.u_lane0.u_crc.crc, gold.u_core.u_lane1.u_crc.crc,
-                gold.u_core.u_lane0.u_wd.count, gold.u_core.u_lane1.u_wd.count,
-                gold.u_core.u_trig.trig, gold.u_core.u_lane0.trig_set,
-                gold.u_core.u_lane0.trig_clr, gold.u_core.u_lane1.trig_set,
-                gold.u_core.u_lane1.trig_clr, gold.u_core.u_lane0.halted,
-                gold.u_core.u_lane1.halted);
-      end
-    end
-  endtask
-
   task tick;
     begin
       @(posedge clk);
       #1;
-      compare_cycle;
+      cycle = cycle + 1;
+      compare_state;
       apply_stim;
     end
   endtask
@@ -316,6 +234,9 @@ module tb_diff;
         if (!(g_oe & 1)) bitv = 1;
         if (bitv) uio_in = uio_in | 8'h10;
         else uio_in = uio_in & ~8'h10;
+      end else if (stim == 6) begin
+        // Lane 0 pins drive lane 1; lane 1 P3 drives lane 0 P3.
+        uio_in = {g_uio[3:0] & g_oe[3:0], g_uio[7] & g_oe[7], 3'b000};
       end
     end
   endtask
@@ -345,10 +266,12 @@ module tb_diff;
     inject_cycle = 40;
     mask = 1;
     tx0 = -1;
+    txn = 0;
+    txw = 64'd0;
     crc8 = 0;
     stim = 0;
     spi_mode = 0;
-    dump_fd = 0;
+    trace_fd = 0;
     seen = 0;
     last_sck = 0;
     uart_phase = 0;
@@ -359,21 +282,24 @@ module tb_diff;
     rst_n = 1'b0;
     prog_name = "unknown";
     hex_path = "program.hex";
-    dump_path = "";
+    trace_path = "";
     if (!$value$plusargs("PROG=%s", prog_name)) prog_name = "unknown";
     if (!$value$plusargs("HEX=%s", hex_path)) hex_path = "program.hex";
-    if (!$value$plusargs("DUMP=%s", dump_path)) dump_path = "";
+    if (!$value$plusargs("TRACE=%s", trace_path)) trace_path = "";
     if (!$value$plusargs("RUN=%d", run_cycles)) run_cycles = 800;
     if (!$value$plusargs("SEED=%d", seed)) seed = 1;
     if (!$value$plusargs("INJECT=%d", inject)) inject = 0;
     if (!$value$plusargs("INJECT_CYCLE=%d", inject_cycle)) inject_cycle = 40;
     if (!$value$plusargs("MASK=%d", mask)) mask = 1;
     if (!$value$plusargs("TX0=%d", tx0)) tx0 = -1;
+    if (!$value$plusargs("TXN=%d", txn)) txn = 0;
+    if (!$value$plusargs("TXW=%h", txw)) txw = 64'd0;
     if (!$value$plusargs("CRC8=%d", crc8)) crc8 = 0;
     if (!$value$plusargs("STIM=%d", stim)) stim = 0;
     if (!$value$plusargs("SPIMODE=%d", spi_mode)) spi_mode = 0;
-    if (dump_path != "") dump_fd = $fopen(dump_path, "w");
+    if (trace_path != "") trace_fd = $fopen(trace_path, "w");
     load_hex;
+    for (load_i = 0; load_i < 256; load_i = load_i + 1) fill_word(load_i[7:0], 16'h0000);
     settle(8);
     rst_n = 1'b1;
     settle(8);
@@ -382,16 +308,25 @@ module tb_diff;
     if (stim == 5) uio_in = 8'h01;
     set_ui_bit(3, 0);
     settle(8);
-    for (load_i = 0; load_i < 256; load_i = load_i + 1) host_wr_imem(load_i[7:0], words[load_i]);
+    // Back-door zero fill, then load every non-zero word through the host port.
+    for (load_i = 0; load_i < 256; load_i = load_i + 1) begin
+      if (words[load_i] != 16'h0000) host_wr_imem(load_i[7:0], words[load_i]);
+    end
     host_cmd1(8'h0A);
     if (crc8 != 0) begin
       host_wr_crc8(8'h00);
       host_wr_crc8(8'h01);
     end
     if (tx0 >= 0) host_tx_push(8'h00, tx0[7:0]);
+    // Lane 0 bytes, first byte in the top bits. The FIFO holds four; the rest follow
+    // while the program runs.
+    for (tx_i = 0; tx_i < txn && tx_i < 4; tx_i = tx_i + 1)
+      host_tx_push(8'h00, txw[8*(txn-1-tx_i) +: 8]);
     host_cmd2(8'h08, mask[7:0]);
     set_ui_bit(3, 1);
     settle(8);
+    for (tx_i = 4; tx_i < txn; tx_i = tx_i + 1)
+      host_tx_push(8'h00, txw[8*(txn-1-tx_i) +: 8]);
     if (stim == 5) begin
       settle(16);
       set_ui_bit(5, 1);
@@ -423,7 +358,7 @@ module tb_diff;
       end
       if (stim == 5 && run_i == 40) set_ui_bit(5, 0);
     end
-    if (dump_fd != 0) $fclose(dump_fd);
+    if (trace_fd != 0) $fclose(trace_fd);
     $display("PASS program=%0s cycles=%0d seed=%0d", prog_name, cycle, seed);
     $finish;
   end

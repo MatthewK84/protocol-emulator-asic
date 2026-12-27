@@ -320,11 +320,12 @@ module host_loader (
   end
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
-    if (rst_n) begin
-      assert (bit_cnt <= 3'd7);
-    end
-    if (!rst_n) begin
+    if (f_past_valid && !$past(rst_n)) begin
       assert (sticky_fault == 1'b0);
       assert (imem_we == 1'b0);
     end

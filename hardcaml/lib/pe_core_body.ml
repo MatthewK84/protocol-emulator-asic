@@ -42,7 +42,10 @@ let create scope (i : _ Pe_core_intf.I.t) : _ Pe_core_intf.Dbg.t =
   let rst = i.rst_n &: i.ena in
   let spec = Pe_util.spec i.clk rst in
   let step_d = reg spec ~enable:vdd (bit i.ui_sync 4) -- "step_d" in
-  let run_en = bit i.ui_sync 3 |: (bit i.ui_sync 4 &: ~:step_d) in
+  let step_d2 = reg spec ~enable:vdd step_d -- "step_d2" in
+  (* HOST_STEP window: one cycle to fetch, one to execute. *)
+  let step_win = (bit i.ui_sync 4 &: ~:step_d) |: (step_d &: ~:step_d2) in
+  let run_en = bit i.ui_sync 3 |: step_win in
   let fetch_valid = reg spec ~enable:vdd run_en -- "fetch_valid" in
   let cycle_cnt = reg_fb spec ~width:16 ~f:(fun c -> c +:. 1) -- "cycle_cnt" in
   Pe_core_body2.finish scope i rst spec run_en fetch_valid cycle_cnt

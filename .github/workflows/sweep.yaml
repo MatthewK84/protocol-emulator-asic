@@ -1,0 +1,67 @@
+name: clock-sweep
+# Harden the current RTL with several LibreLane settings in parallel and print the
+# post-route timing of each. Pushing a change to this file re-runs the sweep.
+# Each `set` entry is JSON merged over src/config.json. e7ee14f swept CLOCK_PERIOD;
+# this one looks for the settings that clear the slew and cap reports.
+on:
+  push:
+    paths:
+      - .github/workflows/sweep.yaml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harden:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: margin40
+            set: '{"DESIGN_REPAIR_MAX_SLEW_PCT": 40, "DESIGN_REPAIR_MAX_CAP_PCT": 40}'
+          - name: slow-corner
+            set: '{"RSZ_CORNERS": ["nom_slow_1p08V_125C", "nom_typ_1p20V_25C", "nom_fast_1p32V_m40C"]}'
+          - name: post-grt
+            set: '{"RUN_POST_GRT_DESIGN_REPAIR": true}'
+          - name: all-three
+            set: '{"DESIGN_REPAIR_MAX_SLEW_PCT": 40, "DESIGN_REPAIR_MAX_CAP_PCT": 40, "RUN_POST_GRT_DESIGN_REPAIR": true, "RSZ_CORNERS": ["nom_slow_1p08V_125C", "nom_typ_1p20V_25C", "nom_fast_1p32V_m40C"]}'
+    steps:
+      - name: checkout repo
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Merge settings
+        env:
+          SETTINGS: ${{ matrix.set }}
+        run: |
+          jq --argjson extra "$SETTINGS" '. + $extra' src/config.json > config.tmp
+          mv config.tmp src/config.json
+          cat src/config.json
+
+      # The action's own artifact names collide between matrix jobs, so its
+      # upload step can fail after a good harden. The report step decides.
+      - name: Build GDS
+        uses: TinyTapeout/tt-gds-action@ttihp27a
+        continue-on-error: true
+        with:
+          pdk: ihp-sg13cmos5l
+
+      - name: Timing report
+        run: python3 scripts/timing_report.py runs/wokwi/final/metrics.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-${{ matrix.name }}
+          path: |
+            runs/wokwi/final/metrics.*
+            runs/wokwi/*/*.rpt
+            runs/wokwi/*-stapostpnr/**
+            runs/wokwi/*/flow.log
+            runs/wokwi/*magic*/reports/**
+          if-no-files-found: warn

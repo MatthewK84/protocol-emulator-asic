@@ -1,6 +1,7 @@
-; Same open-drain I2C controller as i2c_write.s with shorter DELAY values
-; intended for 400 kHz class timing once the clock period is known.
-; Scale DELAY after PnR closes timing; this file is the 400 kHz template.
+; Address phase of i2c_write.s with the shortest useful DELAY values. This is a
+; simulation demo, not a 400 kHz program: one SCL period is about 13 clocks,
+; 4.6 MHz at 60 MHz. 400 kHz needs 150 clocks per SCL period, so set each DELAY
+; near 70, and add a DELAY between the SDA change and the SCL release.
     ldi wdl, 64
     set p0, 0
     set p1, 0

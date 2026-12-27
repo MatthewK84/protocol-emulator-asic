@@ -68,12 +68,14 @@ module pe_crc (
   end
 
 `ifdef FORMAL
+  reg f_past_valid;
+  initial f_past_valid = 1'b0;
+  always @(posedge clk) f_past_valid <= 1'b1;
+
   always @(posedge clk) begin
-    if (rst_n) begin
-      assert (w_sat >= 6'd1);
-      assert (w_sat <= 6'd32);
-    end
-    if (!rst_n) begin
+    assert (w_sat >= 6'd1);
+    assert (w_sat <= 6'd32);
+    if (f_past_valid && !$past(rst_n)) begin
       assert (crc == 32'd0);
     end
   end

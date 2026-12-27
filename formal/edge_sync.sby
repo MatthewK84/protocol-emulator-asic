@@ -1,0 +1,14 @@
+[options]
+mode prove
+depth 2
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal pe_edge_sync.v edge_sync_props.v
+prep -flatten -top edge_sync_props
+
+[files]
+../src/pe_edge_sync.v
+props/edge_sync_props.v
