@@ -1,6 +1,6 @@
 # Hardcaml vs Power-of-Ten formal equivalence
 
-This suite proves, or boundedly checks, that Verilog emitted from `hardcaml/`
+This suite proves that Verilog emitted from `hardcaml/`
 matches the hand-written RTL in `src/`. Generated Verilog is never committed.
 The runner always rebuilds it with `dune exec`.
 
@@ -9,10 +9,8 @@ eval $(opam env)
 python3 formal/equiv/run_equiv.py
 ```
 
-Yosys from the distro package is enough. The proof commands are
-`equiv_make`, `equiv_simple`, `equiv_induct`, and, when induction does not
-close, a `miter` plus `sat -verify` BMC with reset held for the first two
-cycles and flops initialized to zero.
+Yosys and ABC from the distro package are enough. A module that is not fully proved
+fails the run. The whole suite takes about two minutes on four cores.
 
 ## Per-module status
 
@@ -28,23 +26,43 @@ Local run with Yosys 0.33:
 | `pe_fifo` | `equiv_induct` | PROVED k-induction | |
 | `pe_edge_sync` | `equiv_induct` | PROVED k-induction | |
 | `pe_regfile` | `equiv_induct` | PROVED k-induction | |
-| `pe_lane` | `miter` + `sat -seq 6` | BOUNDED depth 6 | `equiv_induct` did not close on the large lane state; BMC found no counterexample |
-| `host_loader` | `miter` + `sat -seq 16` | BOUNDED depth 16 | `equiv_induct` did not close; BMC found no counterexample |
-| `pe_core` | `miter` + `sat -seq 4` | BOUNDED depth 4 | `src/pe_imem.v` is bound to `formal/equiv/sram_stub.v`; Hardcaml keeps its behavioral RAM. BMC found no counterexample |
+| `pe_lane` | `scorr` + `pdr` | PROVED unbounded | Debug outputs stripped on the Hardcaml side |
+| `host_loader` | `scorr` + `pdr` | PROVED unbounded | |
+| `pe_core` | `scorr` + `pdr` | PROVED unbounded | Instruction memory cut out; see below |
 
-`pe_core` does not instantiate the foundry SRAM model. The stub implements the
-`RM_IHPSG13_1P_256x16_c2_bm_bist` port list with a 256x16 synchronous memory so
-the gold side has defined read data. Hardcaml `pe_imem` is a behavioral RAM
-with the same falling-edge input capture. The bounded check compares chip
-outputs under that abstraction.
+The small modules use `equiv_make`, `equiv_simple`, and `equiv_induct`, which pair registers
+by name. The larger ones do not work that way, because Hardcaml emits most registers
+without a name.
 
-## Negative mutation test
+## The three large modules
 
-The default run copies `src/pe_alu.v` to a temporary directory, changes
-`a & y` into `a | y`, and requires Yosys to reject the mutated gold module.
-`src/` is left unchanged.
+`correspond.py` builds one circuit with both designs on the same inputs and asks ABC
+whether any output can ever differ. `scorr` guesses which signals are equal by simulation
+and keeps the guesses that hold by induction. `pdr` decides whatever is left. The answer
+holds for runs of any length.
 
-```
-mutated src/pe_alu.v AND->OR in /tmp/pe_alu_mut_.../pe_alu.v; suite status=FAIL; yosys_caught=True
-MUTATION CAUGHT
-```
+- **Power-up.** The proof starts with one clock of reset. A three-valued simulation first
+  checks that this clock puts every register in a known state, whatever it held before.
+- **Instruction memory.** The 2 x 256 x 16 bits are cut out. Both designs get the same
+  arbitrary read data, and every write enable, write address, write data, read enable, and
+  read address must match on every clock. Memories that start equal then stay equal.
+
+What this assumes about the memory: both sides start with the same contents and the same
+output register, and the real macro behaves like `sram_stub.v`, which has the port list of
+`RM_IHPSG13_1P_256x16_c2_bm_bist` and captures its inputs on the rising edge.
+
+## Mutation tests
+
+Each default run puts four bugs into temporary copies of `src/`, one at a time. Yosys or ABC
+must produce a counterexample. A tool error or a timeout counts as missed.
+
+| Bug | Proof that rejects it |
+| --- | --- |
+| `pe_alu.v`: AND becomes OR | `pe_alu` |
+| `pe_lane.v`: `CFG` stores the wrong two bits of the jump pin | `pe_lane` |
+| `host_loader.v`: no write strobe for the instruction memory | `host_loader` |
+| `pe_imem.v`: host writes to the lane 1 macro use the lane's address | `pe_core` |
+
+A bug that needs tens of thousands of clocks to show, such as a counter that goes wrong near
+its limit, can end in a timeout with no counterexample. The run still fails, since the
+module is not proved.

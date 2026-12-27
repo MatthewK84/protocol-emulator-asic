@@ -20,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+import correspond
+
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
 HERE = Path(__file__).resolve().parent
@@ -59,7 +61,7 @@ class ModuleSpec:
     gold_files: list[str]
     induct_seq: int
     bmc_depth: int
-    flatten_gold: bool = False
+    correspondence: bool = False
     rewrite_gate: str | None = None
     needs_sram: bool = False
 
@@ -73,25 +75,27 @@ MODULES = [
     ModuleSpec("pe_fifo", "seq", ["pe_fifo.v"], 8, 12),
     ModuleSpec("pe_edge_sync", "seq", ["pe_edge_sync.v"], 8, 12),
     ModuleSpec("pe_regfile", "seq", ["pe_regfile.v"], 8, 8),
-    ModuleSpec(
-        "pe_lane",
-        "seq",
-        SRC_LANE_DEPS,
-        12,
-        6,
-        flatten_gold=True,
-        rewrite_gate="lane",
-    ),
-    ModuleSpec("host_loader", "seq", ["host_loader.v"], 32, 16, flatten_gold=True),
-    ModuleSpec(
-        "pe_core",
-        "seq",
-        SRC_CORE_DEPS,
-        8,
-        4,
-        flatten_gold=True,
-        needs_sram=True,
-    ),
+    ModuleSpec("pe_lane", "seq", SRC_LANE_DEPS, 0, 0, correspondence=True, rewrite_gate="lane"),
+    ModuleSpec("host_loader", "seq", ["host_loader.v"], 0, 0, correspondence=True),
+    ModuleSpec("pe_core", "seq", SRC_CORE_DEPS, 0, 0, correspondence=True, needs_sram=True),
+]
+
+
+@dataclass
+class Mutation:
+    """One wrong edit to a copy of src/. The proof of `module` must reject it."""
+
+    module: str
+    file: str
+    old: str
+    new: str
+
+
+MUTATIONS = [
+    Mutation("pe_alu", "pe_alu.v", "3'd2: result = a & y;", "3'd2: result = a | y;"),
+    Mutation("pe_lane", "pe_lane.v", "jmp_pin <= f_imm8[1:0];", "jmp_pin <= f_imm8[2:1];"),
+    Mutation("host_loader", "host_loader.v", "imem_we    <= 1'b1;", "imem_we    <= 1'b0;"),
+    Mutation("pe_core", "pe_imem.v", "addr1 = host_sel ? waddr : raddr1;", "addr1 = raddr1;"),
 ]
 
 
@@ -154,16 +158,11 @@ def prepare_gate(spec: ModuleSpec, hc_dir: Path, gate_dir: Path) -> Path:
     return dst
 
 
-def gold_read_cmd(spec: ModuleSpec, gold_override: Path | None) -> str:
-    files: list[str] = []
-    if gold_override is not None:
-        files.append(str(gold_override))
-    else:
-        files.extend(str(SRC / name) for name in spec.gold_files)
+def gold_read_cmd(spec: ModuleSpec, src: Path) -> str:
+    files: list[str] = [str(src / name) for name in spec.gold_files]
     if spec.needs_sram:
         files.append(str(HERE / "sram_stub.v"))
-    joined = " ".join(files)
-    return f"read_verilog -I {SRC} {joined}"
+    return f"read_verilog -I {src} {' '.join(files)}"
 
 
 def yosys_script(path: Path, body: str) -> subprocess.CompletedProcess[str]:
@@ -171,22 +170,21 @@ def yosys_script(path: Path, body: str) -> subprocess.CompletedProcess[str]:
     return run(["yosys", "-s", str(path)], timeout=180)
 
 
-def prep_side(read_cmd: str, top: str, rename: str, flatten: bool) -> str:
-    flat = "flatten; " if flatten else ""
+def prep_side(read_cmd: str, top: str, rename: str) -> str:
     return (
         f"{read_cmd}\n"
         f"hierarchy -top {top}\n"
         f"rename {top} {rename}\n"
-        f"proc; {flat}memory; opt\n"
+        "proc; memory; opt\n"
         f"design -stash {rename}\n"
     )
 
 
-def try_induct(spec: ModuleSpec, gate: Path, gold_override: Path | None, log: Path) -> tuple[bool, str]:
-    script = WORK / f"{spec.name}_induct.ys"
+def try_induct(spec: ModuleSpec, gate: Path, src: Path, work: Path) -> tuple[bool, str]:
+    script = work / f"{spec.name}_induct.ys"
     body = (
-        prep_side(gold_read_cmd(spec, gold_override), spec.name, "gold", spec.flatten_gold)
-        + prep_side(f"read_verilog {gate}", spec.name, "gate", False)
+        prep_side(gold_read_cmd(spec, src), spec.name, "gold")
+        + prep_side(f"read_verilog {gate}", spec.name, "gate")
         + "design -copy-from gold -as gold gold\n"
         + "design -copy-from gate -as gate gate\n"
         + "equiv_make gold gate equiv\n"
@@ -197,7 +195,7 @@ def try_induct(spec: ModuleSpec, gate: Path, gold_override: Path | None, log: Pa
         + "equiv_status\n"
     )
     proc = yosys_script(script, body)
-    log.write_text(proc.stdout + proc.stderr, encoding="utf-8")
+    (work / f"{spec.name}_induct.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
     ok = proc.returncode == 0 and "Equivalence successfully proven!" in (proc.stdout + proc.stderr)
     unproven = "unproven" in (proc.stdout + proc.stderr) and not ok
     detail = "equiv_make/equiv_simple/equiv_induct"
@@ -208,14 +206,15 @@ def try_induct(spec: ModuleSpec, gate: Path, gold_override: Path | None, log: Pa
     return ok, detail
 
 
-def try_bmc(spec: ModuleSpec, gate: Path, gold_override: Path | None, log: Path) -> tuple[bool, str]:
-    script = WORK / f"{spec.name}_bmc.ys"
+def try_bmc(spec: ModuleSpec, gate: Path, src: Path, work: Path) -> tuple[bool | None, str]:
+    """True up to the depth, False with a counterexample, None if Yosys failed."""
+    script = work / f"{spec.name}_bmc.ys"
     reset = ""
     if spec.kind == "seq":
         reset = " -set-at 1 in_rst_n 0 -set-at 2 in_rst_n 0"
     body = (
-        prep_side(gold_read_cmd(spec, gold_override), spec.name, "gold", spec.flatten_gold)
-        + prep_side(f"read_verilog {gate}", spec.name, "gate", False)
+        prep_side(gold_read_cmd(spec, src), spec.name, "gold")
+        + prep_side(f"read_verilog {gate}", spec.name, "gate")
         + "design -copy-from gold -as gold gold\n"
         + "design -copy-from gate -as gate gate\n"
         + "miter -equiv -flatten -make_assert gold gate miter\n"
@@ -224,119 +223,71 @@ def try_bmc(spec: ModuleSpec, gate: Path, gold_override: Path | None, log: Path)
         + f"sat -verify -prove trigger 0 -seq {spec.bmc_depth} -set-init-zero{reset}\n"
     )
     proc = yosys_script(script, body)
-    log.write_text(proc.stdout + proc.stderr, encoding="utf-8")
+    (work / f"{spec.name}_bmc.log").write_text(proc.stdout + proc.stderr, encoding="utf-8")
     text = proc.stdout + proc.stderr
-    ok = proc.returncode == 0 and "SUCCESS" in text and "FAIL" not in text.split("Solving")[-1]
-    # Yosys prints SUCCESS! on banner too; require the SAT line.
-    ok = proc.returncode == 0 and "SAT proof finished - no model found: SUCCESS!" in text
-    return ok, f"miter sat -seq {spec.bmc_depth}"
+    detail = f"miter sat -seq {spec.bmc_depth}"
+    if proc.returncode == 0 and "SAT proof finished - no model found: SUCCESS!" in text:
+        return True, detail
+    if "Called with -verify and proof did fail!" in text:
+        return False, detail
+    return None, detail
 
 
-def try_tempinduct(spec: ModuleSpec, gate: Path, gold_override: Path | None, log: Path) -> bool:
-    if spec.kind != "seq":
-        return False
-    script = WORK / f"{spec.name}_kind.ys"
-    body = (
-        prep_side(gold_read_cmd(spec, gold_override), spec.name, "gold", spec.flatten_gold)
-        + prep_side(f"read_verilog {gate}", spec.name, "gate", False)
-        + "design -copy-from gold -as gold gold\n"
-        + "design -copy-from gate -as gate gate\n"
-        + "miter -equiv -flatten -make_assert gold gate miter\n"
-        + "hierarchy -top miter\n"
-        + "proc; opt\n"
-        + f"sat -verify -tempinduct -prove trigger 0 -seq {spec.bmc_depth} -set-init-zero -maxsteps {spec.bmc_depth}\n"
-    )
-    script.write_text(body, encoding="utf-8")
+def result(spec: ModuleSpec, method: str, status: str, notes: str, start: float) -> dict[str, str]:
+    runtime: str = f"{time.time() - start:.2f}s"
+    return {"module": spec.name, "method": method, "status": status, "notes": notes, "runtime": runtime}
+
+
+def prove_by_name(spec: ModuleSpec, gate: Path, src: Path, work: Path, start: float) -> dict[str, str]:
+    """Small modules: registers match by name, so equiv_induct closes them."""
+    proved, detail = try_induct(spec, gate, src, work)
+    if proved and spec.kind == "seq":
+        return result(spec, "equiv_induct", "PROVED k-induction", detail, start)
+    if proved:
+        return result(spec, "equiv_simple", "PROVED combinational", detail, start)
+    clean, bounded = try_bmc(spec, gate, src, work)
+    if clean is None:
+        return result(spec, bounded, "UNPROVEN", f"{detail}; the bounded check failed to run", start)
+    if clean:
+        return result(spec, bounded, "UNPROVEN", f"{detail}; no counterexample up to that depth", start)
+    return result(spec, bounded, "FAIL", f"{detail}; counterexample", start)
+
+
+def prove_by_correspondence(spec: ModuleSpec, gate: Path, src: Path, work: Path, start: float) -> dict[str, str]:
+    """Large modules: ABC finds the matching registers (see correspond.py)."""
+    method: str = "scorr + pdr"
     try:
-        proc = run(["yosys", "-s", str(script)], timeout=90)
-    except subprocess.TimeoutExpired:
-        log.write_text("tempinduct timed out\n", encoding="utf-8")
-        return False
-    log.write_text(proc.stdout + proc.stderr, encoding="utf-8")
-    text = proc.stdout + proc.stderr
-    return proc.returncode == 0 and "SUCCESS" in text and "FAIL" not in text
-
-
-def prove_module(spec: ModuleSpec, hc_dir: Path, gold_override: Path | None = None) -> dict[str, str]:
-    t0 = time.time()
-    gate = prepare_gate(spec, hc_dir, WORK / "gate")
-    induct_ok, induct_detail = try_induct(
-        spec, gate, gold_override, WORK / f"{spec.name}_induct.log"
-    )
-    if induct_ok:
-        method = "equiv_induct" if spec.kind == "seq" else "equiv_simple"
-        status = "PROVED k-induction" if spec.kind == "seq" else "PROVED combinational"
-        return {
-            "module": spec.name,
-            "method": method,
-            "status": status,
-            "notes": induct_detail,
-            "runtime": f"{time.time() - t0:.2f}s",
-        }
-
-    bmc_ok, bmc_detail = try_bmc(spec, gate, gold_override, WORK / f"{spec.name}_bmc.log")
-    if not bmc_ok:
-        return {
-            "module": spec.name,
-            "method": "miter+sat",
-            "status": "FAIL",
-            "notes": f"{induct_detail}; BMC counterexample or solver failure",
-            "runtime": f"{time.time() - t0:.2f}s",
-        }
-
-    kind_ok = try_tempinduct(spec, gate, gold_override, WORK / f"{spec.name}_kind.log")
-    if kind_ok:
-        return {
-            "module": spec.name,
-            "method": "miter+sat -tempinduct",
-            "status": "PROVED k-induction",
-            "notes": "output miter temporal induction closed after reset/init-zero",
-            "runtime": f"{time.time() - t0:.2f}s",
-        }
-
-    reason = (
-        f"equiv_induct did not close; BMC depth {spec.bmc_depth} found no counterexample; "
-        "k-induction on the output miter did not close"
-    )
-    if spec.name in ("pe_lane", "pe_core"):
-        reason += " (large sequential state)"
-    if spec.needs_sram:
-        reason += "; SRAM replaced by formal/equiv/sram_stub.v on the src side, Hardcaml uses its RAM"
-    return {
-        "module": spec.name,
-        "method": bmc_detail,
-        "status": f"BOUNDED depth {spec.bmc_depth}",
-        "notes": reason,
-        "runtime": f"{time.time() - t0:.2f}s",
-    }
-
-
-def mutation_test(hc_dir: Path) -> tuple[bool, str]:
-    mut_dir = Path(tempfile.mkdtemp(prefix="pe_alu_mut_"))
-    try:
-        mutated = mut_dir / "pe_alu.v"
-        text = (SRC / "pe_alu.v").read_text(encoding="utf-8")
-        if "3'd2: result = a & y;" not in text:
-            return False, "mutation site missing in src/pe_alu.v"
-        mutated.write_text(text.replace("3'd2: result = a & y;", "3'd2: result = a | y;", 1), encoding="utf-8")
-        spec = MODULES[0]
-        row = prove_module(spec, hc_dir, gold_override=mutated)
-        # Mutation must NOT prove. A FAIL or leftover unproven path is required.
-        caught = row["status"] == "FAIL" or not row["status"].startswith("PROVED")
-        # Stronger: the induct/BMC path must observe a non-equivalence.
-        log = (WORK / "pe_alu_induct.log").read_text(encoding="utf-8")
-        bmc_log = WORK / "pe_alu_bmc.log"
-        bmc_text = bmc_log.read_text(encoding="utf-8") if bmc_log.exists() else ""
-        yosys_failed = ("Equivalence successfully proven!" not in log) and (
-            "FAIL" in bmc_text or "unproven" in log or row["status"] == "FAIL"
+        proved, detail = correspond.prove(
+            gold_read_cmd(spec, src), f"read_verilog {gate}", spec.name, work / spec.name
         )
-        msg = (
-            f"mutated src/pe_alu.v AND->OR in {mutated}; "
-            f"suite status={row['status']}; yosys_caught={yosys_failed}"
-        )
-        return caught and yosys_failed, msg
-    finally:
-        shutil.rmtree(mut_dir, ignore_errors=True)
+    except (correspond.ToolError, subprocess.TimeoutExpired) as error:
+        return result(spec, method, "UNPROVEN", f"tool error: {error}", start)
+    if proved:
+        return result(spec, method, "PROVED unbounded", detail, start)
+    return result(spec, method, "UNPROVEN" if proved is None else "FAIL", detail, start)
+
+
+def prove_module(spec: ModuleSpec, hc_dir: Path, src: Path, work: Path) -> dict[str, str]:
+    start: float = time.time()
+    gate: Path = prepare_gate(spec, hc_dir, work / "gate")
+    if spec.correspondence:
+        return prove_by_correspondence(spec, gate, src, work, start)
+    return prove_by_name(spec, gate, src, work, start)
+
+
+def mutation_test(mutation: Mutation, hc_dir: Path) -> tuple[bool, str]:
+    """A mutant must yield a real counterexample. Running out of time does not count."""
+    label: str = f"{mutation.file}: {mutation.old} -> {mutation.new}"
+    spec: ModuleSpec = next(m for m in MODULES if m.name == mutation.module)
+    with tempfile.TemporaryDirectory(prefix="equiv_mut_") as name:
+        src: Path = Path(name) / "src"
+        shutil.copytree(SRC, src)
+        text: str = (src / mutation.file).read_text(encoding="utf-8")
+        if text.count(mutation.old) != 1:
+            return False, f"{label}: expected one place to edit"
+        (src / mutation.file).write_text(text.replace(mutation.old, mutation.new), encoding="utf-8")
+        row: dict[str, str] = prove_module(spec, hc_dir, src, Path(name))
+    return row["status"] == "FAIL", f"{label}: {row['module']} {row['status']}, {row['notes']}"
 
 
 def print_table(rows: list[dict[str, str]]) -> None:
@@ -381,22 +332,23 @@ def main() -> int:
         names = ", ".join(spec.name for spec in specs)
         print(f"== proving {names} with {args.jobs} job(s) ==", flush=True)
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-            rows = list(pool.map(lambda spec: prove_module(spec, hc_dir), specs))
-        print()
+            rows = list(pool.map(lambda spec: prove_module(spec, hc_dir, SRC, WORK), specs))
         print_table(rows)
 
-    mut_ok = True
-    mut_msg = "skipped"
+    missed = 0
     if not args.skip_mutation:
-        print("== negative mutation test ==", flush=True)
-        mut_ok, mut_msg = mutation_test(hc_dir)
-        print(mut_msg)
-        print("MUTATION", "CAUGHT" if mut_ok else "MISSED")
+        mutations = [m for m in MUTATIONS if not args.module or m.module in args.module]
+        print("\n== mutants of src/ that must be rejected ==", flush=True)
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            verdicts = list(pool.map(lambda m: mutation_test(m, hc_dir), mutations))
+        for caught, message in verdicts:
+            print(f"{'CAUGHT' if caught else 'MISSED'}  {message}")
+        missed = sum(not caught for caught, _ in verdicts)
 
-    failed = [r for r in rows if r["status"] == "FAIL"]
-    if failed or not mut_ok:
-        return 1
-    return 0
+    unproven = [row["module"] for row in rows if not row["status"].startswith("PROVED")]
+    if unproven:
+        print(f"not proved: {', '.join(unproven)}")
+    return 1 if unproven or missed else 0
 
 
 if __name__ == "__main__":

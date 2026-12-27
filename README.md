@@ -57,7 +57,7 @@ hardware and the submission itself (#19).
 | Active area | 243,244 um^2 (20.3 % of the placed area) |
 | Cut-through framing | Zero cycles of jitter; SOF to EOF 44 clocks, 733 ns |
 | Formal | 9 of 9 property sets proved by unbounded induction; 12 of 12 deliberate RTL bugs caught |
-| Hardcaml and Rust models | Match the RTL on every clock of all 24 programs and in constrained-random fuzzing |
+| Hardcaml and Rust models | Match the RTL on every clock of all 24 programs and in constrained-random fuzzing. Hardcaml is also proved equivalent, from each module up to the whole core, for runs of any length |
 | Protocols | UART, SPI modes 0-3, I2C, low-speed USB, JTAG, Ethernet (10 Mbps receive, 1.5 Mbps transmit) |
 | FPGA | Zybo Z7-20 build with a self-checking loopback. **Not run** in Vivado or on the board |
 | Demo board | RP2350 loader, tested against the simulated chip. **Not run** on a board |
