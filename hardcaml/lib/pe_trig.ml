@@ -28,7 +28,7 @@ let line_next prev set clr = (prev |: set) &: ~:clr
 
 let create _scope (i : _ I.t) : _ O.t =
   let spec = Pe_util.spec i.clk i.rst_n in
-  let lines = wire 4 in
+  let lines = wire 4 -- "lines" in
   let n0 = line_next (bit lines 0) (bit i.set0 0 |: bit i.set1 0 |: i.ext_trig)
              (bit i.clr0 0 |: bit i.clr1 0) in
   let n1 = line_next (bit lines 1) (bit i.set0 1 |: bit i.set1 1)

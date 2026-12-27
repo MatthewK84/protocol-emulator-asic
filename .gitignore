@@ -15,6 +15,7 @@ toolchain/target
 formal/fifo
 formal/watchdog
 formal/latmon
+formal/equiv/work
 _site/
 hardcaml/_build/
 hardcaml/*.install

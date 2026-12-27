@@ -184,6 +184,7 @@ PASS results for FIFO and watchdog BMC only.
 - Watchdog count stays within 0..65536; reset clears it.
 
 These are bounded proofs of the leaf modules, not a full-chip proof.
+Hardcaml versus `src/` equivalence is reported in the next section.
 
 ## Differential co-simulation
 
@@ -232,6 +233,39 @@ environment it models directly: `uart_tx`, `crc_frame`, `cross_trigger`,
 are allowed one registered-pulse cycle of lag versus the combinational Rust
 model. Programs that need UART RX bit timing, SPI MISO, I2C ACK, pad
 loopback, or `EXT_TRIG` are still fully checked between `src/` and Hardcaml.
+
+## Hardcaml formal equivalence
+
+`formal/equiv/run_equiv.py` re-emits Hardcaml Verilog and checks it against
+`src/` with Yosys. Local run, Yosys 0.33:
+
+| Module | Method | Status | Notes |
+| --- | --- | --- | --- |
+| `pe_alu` | `equiv_simple` | PROVED combinational | |
+| `pe_decode` | `equiv_simple` | PROVED combinational | |
+| `pe_crc` | `equiv_induct` | PROVED k-induction | |
+| `pe_trig` | `equiv_induct` | PROVED k-induction | |
+| `pe_watchdog` | `equiv_induct` | PROVED k-induction | Debug `count` port stripped on the Hardcaml side |
+| `pe_fifo` | `equiv_induct` | PROVED k-induction | |
+| `pe_edge_sync` | `equiv_induct` | PROVED k-induction | |
+| `pe_regfile` | `equiv_induct` | PROVED k-induction | |
+| `pe_lane` | `miter` + `sat -seq 6` | BOUNDED depth 6 | Induction did not close; BMC found no counterexample |
+| `host_loader` | `miter` + `sat -seq 16` | BOUNDED depth 16 | Induction did not close; BMC found no counterexample |
+| `pe_core` | `miter` + `sat -seq 4` | BOUNDED depth 4 | `src` IMEM uses `formal/equiv/sram_stub.v`; Hardcaml uses its behavioral RAM |
+
+```sh
+eval $(opam env)
+python3 formal/equiv/run_equiv.py
+```
+
+The same command runs the negative mutation test. It copies `src/pe_alu.v` to a
+temporary directory, changes the AND case into OR, and requires Yosys to fail
+the equivalence check. Captured result:
+
+```
+mutated src/pe_alu.v AND->OR in /tmp/pe_alu_mut_.../pe_alu.v; suite status=FAIL; yosys_caught=True
+MUTATION CAUGHT
+```
 
 ## What was not run
 

@@ -12,6 +12,21 @@ let cfg_apply (s : Pe_lane_impl.st) cfg_we cfg_idx cfg_data =
   in
   { s with jmp_pin = jmp; cutthru = cut }
 
+(* Host cfg_we writes jmp_pin/cutthru, then a same-cycle CFG instruction wins. *)
+let cfg_apply_exec (s : Pe_lane_impl.st) cfg_we cfg_idx cfg_data instr in_exec =
+  let s1 = cfg_apply s cfg_we cfg_idx cfg_data in
+  let opcode = select instr 15 11 in
+  let f_rrr = select instr 10 8 in
+  let imm = select instr 7 0 in
+  let insn_cfg = in_exec &: (opcode ==:. Pe_isa.op_cfg) in
+  let jmp =
+    mux2 (insn_cfg &: (f_rrr ==:. Pe_isa.cfg_jmppin)) (select imm 1 0) s1.jmp_pin
+  in
+  let cut =
+    mux2 (insn_cfg &: (f_rrr ==:. Pe_isa.cfg_cutthru)) (bit imm 0) s1.cutthru
+  in
+  { s1 with jmp_pin = jmp; cutthru = cut }
+
 let hold_halt (s : Pe_lane_impl.st) = { s with halted = vdd; state = Pe_util.u Pe_isa.st_halt 3 }
 
 let start_run (s : Pe_lane_impl.st) = { s with halted = gnd; state = Pe_util.u Pe_isa.st_exec 3 }

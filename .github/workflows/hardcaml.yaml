@@ -63,3 +63,27 @@ jobs:
         run: |
           eval $(opam env)
           python3 scripts/diff_cosim.py --inject-fault
+
+  formal_equiv:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Setup OCaml
+        uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.2.1"
+          dune-cache: true
+
+      - name: Install Hardcaml packages
+        run: opam install -y dune hardcaml hardcaml_waveterm core ppx_hardcaml ppx_expect
+
+      - name: Install Yosys
+        run: sudo apt-get update && sudo apt-get install -y yosys
+
+      - name: Formal equivalence and mutation test
+        run: |
+          eval $(opam env)
+          python3 formal/equiv/run_equiv.py
+

@@ -35,19 +35,19 @@ end
 let rf_next we waddr wdata idx prev =
   mux2 (we &: (waddr ==:. idx)) wdata prev
 
-let rf_reg spec we waddr wdata idx =
-  reg_fb spec ~width:8 ~f:(rf_next we waddr wdata idx)
+let rf_reg spec we waddr wdata idx name =
+  reg_fb spec ~width:8 ~f:(rf_next we waddr wdata idx) -- name
 
 let create _scope (i : _ I.t) : _ O.t =
   let spec = Pe_util.spec i.clk i.rst_n in
-  let r0 = rf_reg spec i.we i.waddr i.wdata 0 in
-  let r1 = rf_reg spec i.we i.waddr i.wdata 1 in
-  let r2 = rf_reg spec i.we i.waddr i.wdata 2 in
-  let r3 = rf_reg spec i.we i.waddr i.wdata 3 in
-  let r4 = rf_reg spec i.we i.waddr i.wdata 4 in
-  let r5 = rf_reg spec i.we i.waddr i.wdata 5 in
-  let r6 = rf_reg spec i.we i.waddr i.wdata 6 in
-  let r7 = rf_reg spec i.we i.waddr i.wdata 7 in
+  let r0 = rf_reg spec i.we i.waddr i.wdata 0 "r0" in
+  let r1 = rf_reg spec i.we i.waddr i.wdata 1 "r1" in
+  let r2 = rf_reg spec i.we i.waddr i.wdata 2 "r2" in
+  let r3 = rf_reg spec i.we i.waddr i.wdata 3 "r3" in
+  let r4 = rf_reg spec i.we i.waddr i.wdata 4 "r4" in
+  let r5 = rf_reg spec i.we i.waddr i.wdata 5 "r5" in
+  let r6 = rf_reg spec i.we i.waddr i.wdata 6 "r6" in
+  let r7 = rf_reg spec i.we i.waddr i.wdata 7 "r7" in
   let regs = [ r0; r1; r2; r3; r4; r5; r6; r7 ] in
   { O.rdata = Pe_util.rf_read regs i.raddr
   ; rdata2 = Pe_util.rf_read regs i.raddr2

@@ -27,26 +27,26 @@ type st =
   }
 
 let wire_st () =
-  { state = wire 3
-  ; pc = wire 8
-  ; pin_out = wire 4
-  ; pin_oe = wire 4
-  ; pin_prev = wire 4
-  ; jmp_pin = wire 2
-  ; delay_cnt = wire 16
-  ; fifo_pull = wire 1
-  ; wait_mode = wire 2
-  ; wait_pin = wire 2
-  ; wait_pol = wire 1
-  ; trig_id = wire 2
-  ; sync_wait = wire 1
-  ; sync_pin = wire 2
-  ; last_pin = wire 1
-  ; halted = wire 1
-  ; fault = wire 1
-  ; tmo = wire 1
-  ; ts_cap = wire 16
-  ; cutthru = wire 1
+  { state = wire 3 -- "state"
+  ; pc = wire 8 -- "pc"
+  ; pin_out = wire 4 -- "pin_out"
+  ; pin_oe = wire 4 -- "pin_oe"
+  ; pin_prev = wire 4 -- "pin_prev"
+  ; jmp_pin = wire 2 -- "jmp_pin"
+  ; delay_cnt = wire 16 -- "delay_cnt"
+  ; fifo_pull = wire 1 -- "fifo_is_pull"
+  ; wait_mode = wire 2 -- "wait_mode"
+  ; wait_pin = wire 2 -- "wait_pin"
+  ; wait_pol = wire 1 -- "wait_pol"
+  ; trig_id = wire 2 -- "trig_id"
+  ; sync_wait = wire 1 -- "sync_wait_edge"
+  ; sync_pin = wire 2 -- "sync_pin"
+  ; last_pin = wire 1 -- "last_pin"
+  ; halted = wire 1 -- "halted"
+  ; fault = wire 1 -- "fault"
+  ; tmo = wire 1 -- "tmo_flag"
+  ; ts_cap = wire 16 -- "ts_cap"
+  ; cutthru = wire 1 -- "cutthru"
   }
 
 let assign_st s n =

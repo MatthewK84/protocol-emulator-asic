@@ -18,30 +18,36 @@ let outputs i spec byte_stb byte_in byte_idx cmd b1 b2 b3 b4 b5 sticky imem_we i
   let crc = idx 6 &: (cmd ==:. Pe_host.h_wr_crc) &: Host_loader_cmd.crc_ok b1 b2 in
   let edge = idx 2 &: (cmd ==:. Pe_host.h_wr_edge) &: Host_loader_cmd.lane_ok b1 in
   let r1 s = reg spec ~enable:vdd s in
+  let cfg_lane, cfg_idx, cfg_data = Host_loader_hold.cfg spec cfg b1 b2 byte_in in
+  let tx_lane, tx_data = Host_loader_hold.tx spec tx_ok b1 byte_in in
+  let crc_lane, crc_field, crc_word =
+    Host_loader_hold.crc spec crc b1 b2 b3 b4 b5 byte_in
+  in
+  let edge_lane, edge_cfg = Host_loader_hold.edge spec edge b1 byte_in in
   { Host_loader_intf.O.miso
-  ; ready = vdd
+  ; ready = Host_loader_hold.ready i.clk i.rst_n
   ; imem_we
   ; imem_addr
   ; imem_wdata
   ; cfg_we = r1 cfg
-  ; cfg_lane = bit b1 0
-  ; cfg_idx = select b2 2 0
-  ; cfg_data = b3
+  ; cfg_lane
+  ; cfg_idx
+  ; cfg_data
   ; tx_push = r1 tx_ok
-  ; tx_lane = bit b1 0
-  ; tx_data = b2
+  ; tx_lane
+  ; tx_data
   ; rx_pop = r1 (rx &: ~:(mux2 (bit byte_in 0) i.rx_empty1 i.rx_empty0))
-  ; rx_lane = bit byte_in 0
+  ; rx_lane = Host_loader_hold.rx_lane spec rx byte_in
   ; start_pulse = r1 start
   ; halt_pulse = r1 halt
   ; eng_rst_pulse = r1 (fire &: (byte_idx ==:. 0) &: (byte_in ==:. Pe_host.h_eng_rst))
-  ; lane_mask = select b1 1 0
+  ; lane_mask = Host_loader_hold.mask spec (start |: halt) byte_in
   ; crc_we = r1 crc
-  ; crc_lane = bit b1 0
-  ; crc_field = select b2 1 0
-  ; crc_word = b3 @: b4 @: b5 @: byte_in
+  ; crc_lane
+  ; crc_field
+  ; crc_word
   ; edge_we = r1 edge
-  ; edge_lane = bit b1 0
-  ; edge_cfg = b2
+  ; edge_lane
+  ; edge_cfg
   ; sticky_fault = sticky
   }
