@@ -47,8 +47,9 @@ def load_hex(name: str):
 
 
 class Host:
-    def __init__(self, dut):
+    def __init__(self, dut, gap=6):
         self.dut = dut
+        self.gap = gap  # clocks per SCK phase; 3 is the fastest that samples MISO safely
         self.ui = 0x02  # CS_N idle high
 
     def _drive(self):
@@ -69,12 +70,12 @@ class Host:
         for i in range(8):
             bit = (mosi_byte >> (7 - i)) & 1
             await self.set_bit(MOSI, bit)
-            await self.settle(6)
+            await self.settle(self.gap)
             await self.set_bit(SCK, 1)
-            await self.settle(6)
+            await self.settle(self.gap)
             miso = (miso << 1) | (int(self.dut.uo_out.value) & 1)
             await self.set_bit(SCK, 0)
-            await self.settle(6)
+            await self.settle(self.gap)
         return miso
 
     async def begin(self):
@@ -105,6 +106,12 @@ class Host:
     async def write_imem(self, words):
         for addr, word in enumerate(words):
             await self.cmd(H_WR_IMEM, [addr, (word >> 8) & 0xFF, word & 0xFF])
+
+    async def write_imem_word(self, addr, word):
+        await self.cmd(0x02, [addr, (word >> 8) & 0xFF, word & 0xFF])
+
+    async def write_crc(self, lane, field, word):
+        await self.cmd(0x0C, [lane, field, *word.to_bytes(4, "big")])
 
     async def read_imem(self, addr):
         d = await self.cmd(H_RD_IMEM, [addr], read_n=2)

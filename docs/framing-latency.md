@@ -93,6 +93,43 @@ loopback TX-SOF-to-RX-EOF 48, each with min == max. The `pe_latmon` 47-cycle
 row remains an RTL measurement; the gate-level log did not print the
 hierarchical latmon counters.
 
+## Streaming CRC
+
+`programs/crc_stream.s` appends and checks a CRC with no packet buffer. The CRC
+engine takes one bit per clock and never stalls the lane, so the cost is only the
+instructions that feed it.
+
+| Side | Instructions per bit | Registers used | Program words |
+| --- | --- | --- | --- |
+| Lane 0, append | 2: `mov acc, osr`, `crcstep` | ACC, X, Y, OSR, ISR, CNT, WDL | 44 |
+| Lane 1, check | 1: `crcsteppin p0` | ACC, Y, ISR, WDL | 33 |
+
+- Every data edge, payload and CRC alike, falls on a 20-clock grid. The first CRC
+  bit follows the last payload bit with no gap.
+- The verdict pin moves 22 clocks after the frame line falls, for every code and
+  for good and bad frames alike. That includes two synchronizer clocks.
+- The receiver pushes `{bad, stamp low, stamp high}`; the stamp is the cycle
+  counter at the check.
+
+Configuration, checked against the published value for `123456789`:
+
+| Code | `WR_CRC` poly | init | Lane 0 XOR | Lane 1 XOR | Control byte | Check value |
+| --- | --- | --- | --- | --- | --- | --- |
+| CRC-5/USB | `0x14` | `0x1F` | `0x1F` | `0x06` | `0x45` | `0x19` |
+| CRC-15/CAN | `0x4599` | `0` | `0` | `0` | `0x8F` | `0x059E` |
+| CRC-16/USB | `0xA001` | `0xFFFF` | `0xFFFF` | `0xB001` | `0x50` | `0xB4C8` |
+| CRC-16/CCITT (IBM-3740) | `0x1021` | `0xFFFF` | `0` | `0` | `0x90` | `0x29B1` |
+| CRC-32/Ethernet | `0xEDB88320` | `0xFFFFFFFF` | `0xFFFFFFFF` | `0xDEBB20E3` | `0x60` | `0xCBF43926` |
+
+The control byte is `{refout, refin, width[5:0]}`. Reflected codes take the
+bit-reversed polynomial. The program always sends bit 0 first, so for the two
+codes that are not reflected the host bit-reverses each payload byte. The lane 1
+XOR value is the remainder that any good frame leaves, so a good frame reads 0.
+
+`toolchain/tests/crc.rs` sends the check string and flips every wire bit of a
+two-byte frame in turn. `test/test_crc.py` checks the same codes on RTL pins, with
+five flips each. Both reject every flip.
+
 ## What this budget does not claim
 
 - `WAIT`-based UART/SPI start detect is data-dependent. Use it for protocol
