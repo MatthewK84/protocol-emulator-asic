@@ -41,9 +41,11 @@ every polygon.
 
 ![Architecture: a host loader feeds two identical lanes that share a trigger bus](docs/images/architecture-block-diagram.png)
 
-A host loads both programs over SPI and then lets the lanes run. Each lane has its own copy
-of the 256-word program memory, so neither ever waits for the other. The hardware helps with the
-parts that are slow in software: CRC, line coding, timeouts and timestamps.
+A host loads a program into each lane over SPI and then lets the lanes run. Each lane has its
+own 256-word memory, so neither ever waits for the other. The hardware helps with the parts
+that are slow in software: CRC, line coding, timeouts and timestamps. Two packet buffers, one
+for each direction, hold a whole Ethernet frame, so the host does not have to keep up with
+the wire.
 
 ![Instruction set: 20 instructions and the bits each one uses](docs/images/isa-encoding-map.png)
 
@@ -56,8 +58,7 @@ parts that are slow in software: CRC, line coding, timeouts and timestamps.
 | I2C | set by the program | Write, with open-drain pins |
 | USB | 1.5 Mbps | Low speed, packets both ways, needs an outside transceiver |
 | JTAG | 1.71 MHz | Probe on one lane, target on the other |
-| Ethernet receive | 10 Mbps | Checks each frame and reports its length |
-| Ethernet both ways | 1.5 Mbps | Same frames and coding at a slower rate |
+| Ethernet | 10 Mbps | Sends and receives whole frames up to 1,514 bytes, needs outside parts |
 
 These run in simulation, on the RTL and on the finished netlist. None has talked to a real
 device yet. [Program notes](programs/README.md) lists what each one leaves out.
@@ -72,9 +73,9 @@ device yet. [Program notes](programs/README.md) lists what each one leaves out.
 | --- | --- |
 | Tiny Tapeout precheck | Passed, including the full KLayout DRC |
 | Tests on the finished netlist | 33 of 33 pass |
-| Formal properties | 9 of 9 proved for runs of any length; 12 of 12 planted bugs caught |
+| Formal properties | 10 of 10 proved for runs of any length; 18 of 18 planted bugs caught |
 | Hardcaml model | Proved equivalent to the RTL, from each module up to the whole core |
-| Rust and Hardcaml models | Match the RTL on every clock of all 24 programs and in random fuzzing |
+| Rust and Hardcaml models | Match the RTL on every clock of all 26 programs and in random fuzzing |
 
 The build also leaves warnings that do not block it: slew and load limits on SRAM pins, and
 46 Magic overlaps from the SRAM abstract.

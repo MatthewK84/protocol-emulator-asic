@@ -1,7 +1,7 @@
 # Loading programs from the RP2350 demo board
 
 `pe_loader.py` loads an assembled `.hex` into the chip from the Tiny Tapeout demo board,
-reads all 256 words back, and starts the lanes only if every word matches.
+reads both lanes' memories back, and starts the lanes only if every word matches.
 
 **Status:** tested against the RTL and on a desktop MicroPython interpreter. It has not run
 on a demo board, because the chip does not exist yet.
@@ -20,6 +20,21 @@ chip.push(0, 0x41)                               # send one byte
 chip.pop(1)                                      # next received byte, or -1
 chip.fault()                                     # 0 if nothing went wrong
 ```
+
+For whole frames, use the [packet buffers](../docs/architecture.md#packet-buffers). Stop the
+lanes first, because `buffers` empties both:
+
+```python
+chip.load(words, lane=1)                         # a program for one lane only
+chip.buffers(tx_lane=0, rx_lane=1, start_bytes=384)
+chip.start(3)
+chip.send(0, data)                               # one burst, any length up to 1,537
+count, overflowed = chip.waiting()
+chip.receive(1, count)
+```
+
+Python on the RP2350 is far too slow to feed a 10 Mbps frame while it is on the wire. Without
+a faster host, set `start_bytes` to 2040: the frame then waits until its burst ends.
 
 `start` prints the CRC-32 of the words read back. It raises `LoaderError`, and leaves the
 lanes halted, if the chip ID or any word is wrong.
@@ -64,7 +79,7 @@ Python call already takes longer. A faster host (PIO or C) must keep that spacin
 
 ## Two things to know
 
-- **A full TX FIFO drops the byte.** It holds four, and the status byte has no full flag.
+- **A full TX FIFO drops the byte.** Without a packet buffer it holds four, and the status byte has no full flag.
   Pace pushes to the program's bit rate and check `fault()`.
 - **Instruction memory is readable only while RUN is low.** `verify` lowers it.
 

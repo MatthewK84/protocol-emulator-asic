@@ -4,9 +4,10 @@
 
 This design is a reprogrammable protocol emulator. There are no fixed UART, SPI,
 or I2C peripherals. Two identical pin engines execute a 16-bit instruction
-stream from its own copy of a 256-word memory. Each engine can set pin values, set output
+stream from its own 256-word memory. Each engine can set pin values, set output
 enables, sample pins, wait on levels or edges, delay for a bounded number of
-cycles, shift bits, and exchange bytes with the host through small FIFOs.
+cycles, shift bits, and exchange bytes with the host through small FIFOs. Two
+1,536-byte packet buffers let the host load or collect a whole Ethernet frame.
 
 Lane 0 owns `uio[3:0]`. Lane 1 owns `uio[7:4]`. A four-line trigger bus lets one
 lane wake the other. A programmable CRC/LFSR and an edge-sync helper provide
@@ -30,7 +31,8 @@ https://matthewk84.github.io/protocol-emulator-asic/viewer/
 
 1. Hold `HOST_CS_N` high and pulse `rst_n` low.
 2. Read the identity word `0xD2C2` with host opcode `0x01`.
-3. Write the 256 instruction words with opcode `0x02`.
+3. Write the 256 instruction words with opcode `0x02`, or give each lane its own
+   program with `0x13`.
 4. Pulse engine reset (`0x0A`), push any TX bytes (`0x06`), start the lanes
    (`0x08`), then drive `HOST_RUN` high.
 5. Observe protocol pins on `uio[7:0]` and status on `uo[7:1]`.

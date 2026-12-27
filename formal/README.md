@@ -31,7 +31,7 @@ wires, so `src/` has no debug ports.
 
 ## Do the proofs mean anything?
 
-`run_formal.py` also breaks twelve lines of RTL, one at a time, and requires the
+`run_formal.py` also breaks eighteen lines of RTL, one at a time, and requires the
 matching proof to fail. A proof that survives fails the run.
 
 ## Limits
