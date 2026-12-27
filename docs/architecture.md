@@ -184,8 +184,9 @@ The hardened clock is 60 MHz: `CLOCK_PERIOD` is 16.66 ns in `src/config.json`, a
 The first hardens stopped at 33.33 MHz because a falling-edge register sat in front of
 the SRAM address pins, so the path from SRAM output through the next-PC logic had half a
 cycle. The next PC now drives the address pins directly and the macro captures it on
-the rising edge, so the same path has the whole cycle. It is still the worst path: with
-the SRAM clock-to-output included, data arrives at 14.79 ns in the slow corner.
+the rising edge, so the same path has the whole cycle. The worst path still starts at a
+program SRAM output. It now ends in lane 1's watchdog counter, where data arrives at
+14.46 ns in the slow corner, 2.72 ns early.
 
 This did not change the cycle count of any instruction or any pin path. Every latency in
 [framing-latency.md](framing-latency.md) is the same number of clocks, and each clock is
@@ -211,7 +212,8 @@ The earlier design, for comparison: `209f9a1` at 20 ns failed setup by 0.862 ns,
 
 ### Slew and capacitance
 
-A second sweep compared repair settings at 16.66 ns. All rows meet setup and hold.
+A second sweep compared repair settings at 16.66 ns, before the packet buffers were added.
+All rows meet setup and hold.
 
 | Setting | Setup slack slow | Slew violations slow / typ / fast | Cap violations |
 | --- | ---: | --- | ---: |
@@ -226,24 +228,28 @@ The design uses the 40 % margin (`DESIGN_REPAIR_MAX_SLEW_PCT` and
 
 Every remaining violation is on an SRAM macro pin:
 
-- Slew: one address pin (0.893 ns against a 0.595 ns limit) and write-data pins (up to
-  0.741 ns). Only the host drives write data, over many clocks. The address pin's delay is
-  inside the setup slack above.
-- Capacitance: four data outputs of the lane-0 macro, up to 0.103 pF against a 0.064 pF
-  limit. The timing tool extrapolates past the macro's table there, so treat the lane-0
-  fetch path as the least certain number in this report.
+- Slew: 26 pins in the slow corner, 10 typical, 1 fast. All are inputs: address, write data,
+  and enables. The worst is a read enable of the RX buffer, 0.93 ns against a 0.595 ns limit.
+  Their delay is inside the setup slack above.
+- Capacitance: one data output of the TX buffer, 0.066 pF against a 0.064 pF limit.
+
+The first layout with the packet buffers had 11 capacitance violations, up to 0.125 pF. The
+two upper macros had their pins on the far side from the logic, so their outputs crossed the
+whole macro. Turning them over fixed ten of the eleven.
 
 ### Illegal overlaps
 
-Magic reports 46 illegal overlaps and `ERROR_ON_ILLEGAL_OVERLAPS` is 0. All are
-`obsm4` against `metal4` at die y 77.355 to 83.475: the tile's Metal4 power stripes cross
+Magic reports 159 illegal overlaps and `ERROR_ON_ILLEGAL_OVERLAPS` is 0. All are
+`obsm4` against `metal4` at die y 77.355 to 83.475 in the lower row of macros and 228.085 to
+234.205 in the upper one: the tile's Metal4 power stripes cross
 a band that the SRAM LEF marks as blocked and the SRAM GDS leaves empty. LVS matches and
 the full KLayout DRC in precheck passes on the real shapes.
 
 ## Instruction memory and SRAM plan
 
 The flip-flop 256x16 memory did not route in the 8x4 tile. The instruction
-memory is therefore two `RM_IHPSG13_1P_256x16_c2_bm_bist` macros, one per lane.
+memory is therefore two `RM_IHPSG13_1P_256x16_c2_bm_bist` macros, one per lane. The packet
+buffers use six more of the same macro.
 The Tiny Tapeout SRAM example gives the macro size as 236.8 x 118.78 um. Two
 macros placed side by side fit in the 8x4 allocation and leave the rest of the
 tile for logic and routing. The host can write both at once or give each lane
@@ -275,11 +281,11 @@ Netgen LVS reports that the circuits match uniquely. The hardened numbers are in
 
 ## Area and what limits the design
 
-The harden uses 243,244 um^2 of cells and macros, 20.3 % of the placed area. The two SRAM
-macros are 56,254 um^2 of that. Area was never the limit:
+The harden uses 440,805 um^2 of cells and macros, 37.9 % of the placed area. The eight SRAM
+macros are 225,017 um^2 of that. Area was never the limit:
 
-- **Clock.** The slowest path runs from the SRAM output through the next-PC logic and back to
-  the SRAM address. More logic would not shorten it.
+- **Clock.** The slowest path runs from a program SRAM output through one lane's decode and
+  execute logic. More logic would not shorten it.
 - **Pins.** There are eight bidirectional pins, and two lanes use all of them. A third lane
   would have none.
 - **Memory.** A flip-flop instruction store did not route, so more program space would mean
