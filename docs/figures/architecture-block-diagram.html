@@ -22,7 +22,7 @@
 <body>
   <main class="fig">
     <h1>Architecture</h1>
-    <p class="sub">Two identical lanes, each a small processor with its own program memory and four pins. Colours match the floorplan.</p>
+    <p class="sub">Two identical lanes, each a small processor with its own program memory and four pins. Colors match the floorplan.</p>
     <div class="stage" id="stage">
       <svg viewBox="0 0 1128 600" width="1128" height="600">
         <defs><marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="var(--text-muted)"/></marker></defs>
@@ -38,7 +38,7 @@
   <script type="module">
     import { byId, done } from "./figure.js";
 
-    /** Boxes of one lane: left, top, width, height, block colour, title, text. */
+    /** Boxes of one lane: left, top, width, height, block color, title, text. */
     const PARTS = [
       [18, 48, 186, 74, "sram", "Program SRAM", "256 x 16 bit"],
       [18, 132, 88, 106, "fifo", "TX FIFO", "4 bytes"],

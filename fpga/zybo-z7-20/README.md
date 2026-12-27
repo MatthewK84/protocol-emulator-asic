@@ -33,7 +33,7 @@ too. Set JP5 to JTAG and JP6 to match your power source.
 ## Wire it
 
 The FPGA forgets its bitstream at power-off, so wire the board before you load it, or
-load it again afterwards. Power the board off first. Use Pmod JE only: it is the one PL port with 200 ohm
+load it again afterward. Power the board off first. Use Pmod JE only: it is the one PL port with 200 ohm
 series resistors, so a wiring slip will not short two drivers.
 
 | Wire | Signals | Used by |

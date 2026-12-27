@@ -22,7 +22,7 @@
   "clock_period_ns": 16.66,
   "tiles": "8x4",
   "id_magic": "0xD2C2",
-  "deadline": "18 January 2027, 23:59 AoE",
+  "deadline": "January 18, 2027, 23:59 AoE",
   "repo": "https://github.com/MatthewK84/protocol-emulator-asic",
   "pages": "https://matthewk84.github.io/protocol-emulator-asic/",
   "viewer": "https://matthewk84.github.io/protocol-emulator-asic/viewer/",

@@ -10,7 +10,7 @@ export async function loadJson(path) {
 /** @param {number} value @param {number} [digits] @returns {string} */
 export const format = (value, digits = 0) => value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-/** @param {string} token @returns {string} the colour behind a CSS token */
+/** @param {string} token @returns {string} the color behind a CSS token */
 export const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** @param {string} id @returns {HTMLElement} */

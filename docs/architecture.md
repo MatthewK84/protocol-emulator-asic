@@ -230,7 +230,7 @@ Metal4 obstruction band between `VDD!` and `VDDARRAY!` (die y 77.355 to
 83.475 with the macros flipped at y 3.78). The GDS has no Metal4 in that
 band. LibreLane 3.1.0's power-grid check treats the LEF obstruction as metal.
 `Project.SramPsmView` cuts that obstruction to the GDS Metal4 for the IR-drop
-step only, and `Project.SramPsmRestore` puts the PDK masters back afterwards.
+step only, and `Project.SramPsmRestore` puts the PDK masters back afterward.
 Power-pin rectangles are not moved.
 
 After that step the IR-drop report says every shape on VPWR and VGND is connected, and

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reduce PNG files in place to a 256-colour palette. Needs Pillow."""
+"""Reduce PNG files in place to a 256-color palette. Needs Pillow."""
 
 from __future__ import annotations
 
