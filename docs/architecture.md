@@ -138,7 +138,7 @@ core clock so the 2-flop synchronizers can see each edge. A transaction is:
 | 0x07 | RX_POP | lane, then one data byte |
 | 0x08 | START | lane mask |
 | 0x09 | HALT | lane mask |
-| 0x0A | ENG_RST | none; keeps IMEM, resets engines |
+| 0x0A | ENG_RST | none; resets both lanes, keeps IMEM, FIFOs, CRC and edge settings, and trigger lines |
 | 0x0C | WR_CRC | lane, field, 4 data bytes |
 | 0x0D | WR_EDGE | lane, config byte |
 | 0x0E | RD_FAULT | returns fault sticky bits |

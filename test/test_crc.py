@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import cocotb
 from cocotb.triggers import RisingEdge
 
-from test import Host, ROOT, reset_dut_hardened
+from test import ROOT, Host, pulse_reset, reset_dut_hardened
 
 BIT = 20
 
@@ -93,7 +93,7 @@ def analyse(levels: list[int], bits: int) -> Result:
 
 
 async def boot(dut, code: Code) -> Host:
-    await reset_dut_hardened(dut)
+    await pulse_reset(dut)
     host = Host(dut, gap=3)
     text = (ROOT / "programs" / "crc_stream.hex").read_text(encoding="utf-8")
     words = [int(tok, 16) for tok in text.split()]
@@ -142,6 +142,7 @@ def model(code: Code, payload: bytes, bits: int) -> int:
 
 
 async def check_code(dut, code: Code) -> None:
+    await reset_dut_hardened(dut)
     value = model(code, b"123456789", 72)
     assert (value if code.reflected else mirror(value, code.width)) == code.check, code.name
     host = await boot(dut, code)

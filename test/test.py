@@ -482,15 +482,21 @@ def _assert_zero_jitter(name, samples):
     return lo
 
 
-async def reset_dut_hardened(dut):
+async def pulse_reset(dut):
+    """Reset on the running clock. The SRAM keeps its contents."""
     dut.ena.value = 1
     dut.ui_in.value = 0x02
     dut.uio_in.value = 0x00
     dut.rst_n.value = 0
-    cocotb.start_soon(Clock(dut.clk, HARDENED_CLOCK_NS, unit="ns").start())
     await ClockCycles(dut.clk, 8)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 8)
+
+
+async def reset_dut_hardened(dut):
+    """Start the clock and reset. Call once per test: a second clock would fight the first."""
+    cocotb.start_soon(Clock(dut.clk, HARDENED_CLOCK_NS, unit="ns").start())
+    await pulse_reset(dut)
 
 
 def rtl_latmon(dut):
@@ -565,8 +571,9 @@ async def test_cutthru_tx_zero_jitter(dut):
 @cocotb.test()
 async def test_cutthru_rx_zero_jitter(dut):
     latencies = []
+    await reset_dut_hardened(dut)
     for run in range(4):
-        await reset_dut_hardened(dut)
+        await pulse_reset(dut)
         host, _ = await boot_program(dut, "cutthru_rx.hex")
         # Hold a stable RX pattern so sampling is independent of WAIT alignment.
         dut.uio_in.value = 0x01
@@ -597,8 +604,9 @@ async def test_cutthru_rx_zero_jitter(dut):
 @cocotb.test()
 async def test_cutthru_cross_lane_zero_jitter(dut):
     latencies = []
+    await reset_dut_hardened(dut)
     for run in range(4):
-        await reset_dut_hardened(dut)
+        await pulse_reset(dut)
         host, _ = await boot_program(dut, "cutthru_xt.hex", mask=0x03)
         await host.start(0x03)
         await host.set_bit(RUN, 1)
@@ -635,8 +643,9 @@ async def test_cutthru_cross_lane_zero_jitter(dut):
 @cocotb.test()
 async def test_cutthru_pin_forward_zero_jitter(dut):
     latencies = []
+    await reset_dut_hardened(dut)
     for run, level in enumerate((1, 0, 1, 0)):
-        await reset_dut_hardened(dut)
+        await pulse_reset(dut)
         host, _ = await boot_program(dut, "cutthru_fwd.hex")
         dut.uio_in.value = 0x02 if level else 0x00  # P1 settled before START
         await host.start(0x01)

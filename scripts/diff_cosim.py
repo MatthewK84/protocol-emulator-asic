@@ -29,6 +29,7 @@ CFG = {
     "spi_mode1": {"mask": 1, "tx0": 0xC3, "run": 900, "stim": 2, "spi": 1},
     "spi_mode2": {"mask": 1, "tx0": 0xC3, "run": 900, "stim": 2, "spi": 2},
     "spi_mode3": {"mask": 1, "tx0": 0xC3, "run": 900, "stim": 2, "spi": 3},
+    "frame_burst": {"mask": 1, "tx0": -1, "run": 2300, "stim": 0},
     "i2c_write": {"mask": 1, "tx0": 0x5A, "run": 3500, "stim": 3},
     "i2c_400k_note": {"mask": 1, "tx0": 0x5A, "run": 2000, "stim": 3},
     "crc_frame": {"mask": 1, "tx0": 0x31, "run": 700, "stim": 0},

@@ -130,6 +130,46 @@ XOR value is the remainder that any good frame leaves, so a good frame reads 0.
 two-byte frame in turn. `test/test_crc.py` checks the same codes on RTL pins, with
 five flips each. Both reject every flip.
 
+## Benchmark
+
+```sh
+make -C test -j4 bench    # output/bench.json, bench.csv, bench.md
+```
+
+`test/bench.py` times pin edges in RTL simulation, over 1078 frames. CI runs it on
+every push and fails if any workload marked deterministic shows a single clock of
+jitter. `BENCH_SEED` changes the start phase, payloads, host traffic, and flipped
+bits. The CSV holds one row per frame with the start, SFD, CRC-done, and trigger
+clocks.
+
+<!-- bench:begin -->
+Seed 20270118. Clock counts are simulation measurements. Nanoseconds convert the maximum at the hardened clock, 33.33 MHz.
+
+| Workload | Kind | Measured path | Frames | Min | Median | p99 | Max | Jitter | Max ns | Frame period | Gap |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `tx` | nominal | SOF pin to EOF pin | 120 | 44 | 44 | 44 | 44 | 0 | 1320.0 | 59 | 15 |
+| `tx_burst` | nominal, zero idle bits | Marker rise to marker fall | 128 | 61 | 61 | 61 | 61 | 0 | 1830.0 | 64 | 3 |
+| `tx_host_load` | stall | SOF pin to EOF pin | 120 | 44 | 44 | 44 | 44 | 0 | 1320.0 | 59 | 15 |
+| `rx` | nominal | Trigger to EOF pin | 100 | 46 | 46 | 46 | 46 | 0 | 1380.0 | n/a | n/a |
+| `loopback` | nominal | Lane 0 SOF pin to lane 1 EOF pin | 120 | 48 | 48 | 48 | 48 | 0 | 1440.0 | 59 | n/a |
+| `cross_trigger` | cross-lane trigger | Trigger to lane 1 pin | 100 | 2 | 2 | 2 | 2 | 0 | 60.0 | n/a | n/a |
+| `pin_forward` | cross-lane trigger | Trigger to lane halt | 100 | 6 | 6 | 6 | 6 | 0 | 180.0 | n/a | n/a |
+| `crc` | nominal | Frame start to verdict pin | 100 | 664 | 664 | 664 | 664 | 0 | 19920.0 | n/a | n/a |
+| `crc_errors` | error injection | Frame start to verdict pin | 100 | 664 | 664 | 664 | 664 | 0 | 19920.0 | n/a | n/a |
+| `crc_starved` | stall | Frame start to frame end | 40 | 770 | 934 | 1144 | 1144 | 374 | 34320.0 | n/a | n/a |
+| `wire_format` | error injection | Preamble edge to accept pin | 50 | 304 | 304 | 304 | 304 | 0 | 9120.0 | n/a | n/a |
+
+- `tx_burst`: 64 clocks per frame is exactly 8 bits of 8 clocks, so the data pin never idles. The gap is the marker pin only.
+- `tx_host_load`: Random host commands and FIFO back-pressure during every frame.
+- `crc`: 0 of 100 frames rejected; verdict 22 clocks after the frame ends.
+- `crc_errors`: 100 of 100 frames rejected; verdict 22 clocks after the frame ends.
+- `crc_starved`: Host sends the second payload byte late, so PULL stalls. Not cut-through; jitter is expected.
+- `wire_format`: Good, bad SFD, bad length, bad CRC, good: only the two good frames are timed.
+<!-- bench:end -->
+
+`crc_starved` is there to show the other side: a program that waits for the host
+is only as steady as the host.
+
 ## What this budget does not claim
 
 - `WAIT`-based UART/SPI start detect is data-dependent. Use it for protocol

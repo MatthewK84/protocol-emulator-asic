@@ -52,3 +52,13 @@ COCOTB_TEST_MODULES = test,test_regressions,test_crc
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim
+
+# Framing latency benchmark: writes output/bench.{json,csv,md}. See bench.py.
+# `make -j4 bench` runs the shards at once; the results do not depend on it.
+BENCH_SHARDS = bench-crc bench-crc_errors bench-wire_format,tx,tx_burst,rx,pin_forward bench-crc_starved,tx_host_load,loopback,cross_trigger
+.PHONY: bench $(BENCH_SHARDS)
+$(BENCH_SHARDS): bench-%:
+	BENCH_ONLY=$* $(MAKE) COCOTB_TEST_MODULES=bench SIM_BUILD=sim_build/$@ COCOTB_RESULTS_FILE=results_$@.xml FST=
+	python3 -m cocotb_tools.check_results results_$@.xml
+bench: $(BENCH_SHARDS)
+	python3 ../scripts/bench_report.py --raw output/bench --info ../info.yaml --out output
