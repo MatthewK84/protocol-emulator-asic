@@ -4,31 +4,31 @@
 
 ## Tiny Tapeout CI on the hardened commit
 
-Workflow run [52123513527](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52123513527)
-hardened commit `9edcf0b` with `CLOCK_PERIOD` 16.66 ns, LibreLane 3.1.0, and the
+Workflow run [52185684388](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52185684388)
+hardened commit `3576387` with `CLOCK_PERIOD` 16.66 ns, LibreLane 3.1.0, and the
 `ihp-sg13cmos5l` PDK. [harden.json](harden.json) holds the numbers;
 `scripts/harden_summary.py` wrote it from the run's `GDS_logs` artifact.
 
 | Job | Duration | Result |
 | --- | --- | --- |
-| `gds` | 24m56s | Flow complete |
-| `precheck` | 6m55s | Precheck passed |
-| `gl_test` | 18m15s | `TESTS=33 PASS=33 FAIL=0 SKIP=0` |
-| `viewer` | 0m09s | GitHub Pages deploy succeeded |
+| `gds` | 30m43s | Flow complete |
+| `precheck` | 7m17s | Precheck passed |
+| `gl_test` | 22m18s | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
+| `viewer` | 0m24s | GitHub Pages deploy succeeded |
 
 | Post-route check | Slow, 1.08 V 125 C | Typical, 1.20 V 25 C | Fast, 1.32 V -40 C |
 | --- | ---: | ---: | ---: |
-| Worst setup slack | +2.192 ns | +7.678 ns | +9.419 ns |
-| Worst hold slack | +0.653 ns | +0.315 ns | +0.128 ns |
+| Worst setup slack | +2.718 ns | +7.993 ns | +9.372 ns |
+| Worst hold slack | +0.579 ns | +0.284 ns | +0.104 ns |
 | Setup violations | 0 | 0 | 0 |
 | Hold violations | 0 | 0 | 0 |
-| Max slew violations | 17 | 3 | 0 |
-| Max capacitance violations | 4 | 4 | 4 |
+| Max slew violations | 26 | 10 | 1 |
+| Max capacitance violations | 1 | 1 | 1 |
 
 - Detailed routing: 0 errors. LVS: circuits match. Antenna: 0 violations.
-- Area without fill: 243,244 um^2, 20.3 % of the placed and filled area.
-- IR drop, typical corner: worst 1.61e-04 V on VPWR and 1.48e-04 V on VGND, 5.65e-03 W total.
-- Tool frequency estimates, not claims: 69.12 / 111.33 / 172.63 MHz (slow / typical / fast).
+- Area without fill: 440,805 um^2, 37.9 % of the placed and filled area.
+- IR drop, typical corner: worst 1.23e-04 V on VPWR and 1.24e-04 V on VGND, 6.33e-03 W total.
+- Tool frequency estimates, not claims: 71.73 / 115.38 / 176.79 MHz (slow / typical / fast).
 
 [architecture.md](architecture.md#clock) has the clock sweep, the slew and capacitance
 sweep, and what each remaining violation is.
@@ -40,7 +40,7 @@ CI runs all of these on every push, except where noted.
 | Check | Command | Result |
 | --- | --- | --- |
 | cocotb on RTL | `cd test && make` | 43 of 43 pass |
-| cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=33 PASS=33 FAIL=0 SKIP=0` |
+| cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 10 of 10 proved, unbounded; 18 of 18 mutants caught |
 | Differential co-simulation | `python3 scripts/diff_cosim.py` | 26 programs, 1210184 cycles, no mismatch |
@@ -56,12 +56,12 @@ CI runs all of these on every push, except where noted.
 
 LibreLane finished with these warnings:
 
-- Max slew 17 / 3 / 0 (slow / typical / fast) and max capacitance 4 in each corner, all on
+- Max slew 26 / 10 / 1 (slow / typical / fast) and max capacitance 1 in each corner, all on
   SRAM macro pins, plus 7 max-fanout violations.
-- 46 Magic illegal overlaps, from the SRAM LEF obstruction band.
+- 159 Magic illegal overlaps, from the SRAM LEF obstruction band.
 - `VSRC_LOC_FILES`, `PNR_SDC_FILE`, and `SIGNOFF_SDC_FILE` are unset, so LibreLane uses its
   own supply locations and constraints file.
-- `GeneratePDN` reports 13971 power-grid violations early on. The later
+- `GeneratePDN` reports 12024 power-grid violations early on. The later
   IR-drop step reports both nets fully connected, and LVS matches.
 - KLayout and Magic DRC are off inside LibreLane. Precheck runs the full KLayout DRC.
 
@@ -73,6 +73,7 @@ LibreLane finished with these warnings:
 | `8b83fc0` | 25 ns | Setup failed by 0.368 ns | not run |
 | `075cc91` | 30 ns | Setup +2.132 ns, hold +0.114 ns | 11 of 11 |
 | `63b42d5` | 30 ns | 0 setup and hold violations | 16 of 16 |
+| `9edcf0b` | 16.66 ns | Setup +2.192 ns, hold +0.128 ns; no packet buffers | 33 of 33 |
 
 ## cocotb coverage
 

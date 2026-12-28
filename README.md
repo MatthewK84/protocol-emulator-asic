@@ -65,23 +65,23 @@ device yet. [Program notes](programs/README.md) lists what each one leaves out.
 
 ## Results
 
-![Area and timing: 20.3 % of the placed area in use, positive slack in all three corners](docs/images/silicon-metrics-area-timing.png)
+![Area and timing: 37.9 % of the placed area in use, positive slack in all three corners](docs/images/silicon-metrics-area-timing.png)
 
 ![Framing latency: the same clock count on every repeat](docs/images/framing-latency-timeline.png)
 
 | Check | Result |
 | --- | --- |
 | Tiny Tapeout precheck | Passed, including the full KLayout DRC |
-| Tests on the finished netlist | 33 of 33 pass |
+| Tests on the finished netlist | 38 of 38 pass |
 | Formal properties | 10 of 10 proved for runs of any length; 18 of 18 planted bugs caught |
 | Hardcaml model | Proved equivalent to the RTL, from each module up to the whole core |
 | Rust and Hardcaml models | Match the RTL on every clock of all 26 programs and in random fuzzing |
 
 The build also leaves warnings that do not block it: slew and load limits on SRAM pins, and
-46 Magic overlaps from the SRAM abstract.
+159 Magic overlaps from the SRAM abstract.
 [Architecture](docs/architecture.md#slew-and-capacitance) explains each one. The numbers come
-from commit `9edcf0b`, gds run
-[52123513527](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52123513527),
+from commit `3576387`, gds run
+[52185684388](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52185684388),
 and are kept in [docs/harden.json](docs/harden.json).
 
 ## Quick start
