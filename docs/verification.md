@@ -13,7 +13,7 @@ hardened commit `3576387` with `CLOCK_PERIOD` 16.66 ns, LibreLane 3.1.0, and the
 | --- | --- | --- |
 | `gds` | 30m43s | Flow complete |
 | `precheck` | 7m17s | Precheck passed |
-| `gl_test` | PENDING | PENDING |
+| `gl_test` | 22m18s | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
 | `viewer` | 0m24s | GitHub Pages deploy succeeded |
 
 | Post-route check | Slow, 1.08 V 125 C | Typical, 1.20 V 25 C | Fast, 1.32 V -40 C |
@@ -40,7 +40,7 @@ CI runs all of these on every push, except where noted.
 | Check | Command | Result |
 | --- | --- | --- |
 | cocotb on RTL | `cd test && make` | 43 of 43 pass |
-| cocotb on the netlist | `gds` workflow, `gl_test` job | PENDING |
+| cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 10 of 10 proved, unbounded; 18 of 18 mutants caught |
 | Differential co-simulation | `python3 scripts/diff_cosim.py` | 26 programs, 1210184 cycles, no mismatch |

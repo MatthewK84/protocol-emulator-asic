@@ -1,7 +1,7 @@
 {
   "commit": "35763873f85fd7536bc51bbb3535f9be1d224781",
   "run": "52185684388",
-  "gl_tests": "PENDING",
+  "gl_tests": "TESTS=38 PASS=38 FAIL=0 SKIP=0",
   "clock_period_ns": 16.66,
   "corners": {
     "slow": {

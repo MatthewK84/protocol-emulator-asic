@@ -72,7 +72,7 @@ device yet. [Program notes](programs/README.md) lists what each one leaves out.
 | Check | Result |
 | --- | --- |
 | Tiny Tapeout precheck | Passed, including the full KLayout DRC |
-| Tests on the finished netlist | PENDING |
+| Tests on the finished netlist | 38 of 38 pass |
 | Formal properties | 10 of 10 proved for runs of any length; 18 of 18 planted bugs caught |
 | Hardcaml model | Proved equivalent to the RTL, from each module up to the whole core |
 | Rust and Hardcaml models | Match the RTL on every clock of all 26 programs and in random fuzzing |
