@@ -10,6 +10,8 @@ import { blocksScene, cellsOf, closeupScene, layersScene } from "./scenes.js";
 /** @typedef {{scene: Scene, camera: import("./camera.js").Camera, spread: number, hidden: ReadonlySet<string>}} View */
 
 const FULL_VIEWER = "https://gds-viewer.tinytapeout.com/";
+// Phones and tablets limit the memory of one page, and the full chip needs more than that.
+const TOUCH_SCREEN = "(hover: none) and (pointer: coarse)";
 const PDK = "ihp-sg13cmos5l";
 const KEY_STEP = 40;
 const WIDE_ASPECT = 1.5;
@@ -239,8 +241,10 @@ function uploadBoxes(renderer, scenes) {
 }
 
 function linkFullViewer() {
-  const model = new URL("../tinytapeout.oas", window.location.href).href;
+  const light = window.matchMedia(TOUCH_SCREEN).matches;
+  const model = new URL(light ? "../tinytapeout-light.oas" : "../tinytapeout.oas", window.location.href).href;
   const link = /** @type {HTMLAnchorElement} */ (element("full-viewer"));
+  if (light) link.textContent = "Simplified chip in the Tiny Tapeout viewer";
   link.href = `${FULL_VIEWER}?pdk=${encodeURIComponent(PDK)}&model=${encodeURIComponent(model)}`;
 }
 
