@@ -30,7 +30,8 @@ position. The tools flatten the design, so a cell is colored by the registers it
 [The 3D viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/) runs in the
 browser with nothing to install. Turn the chip, hide blocks or layers, pull the metal layers
 apart, or point at a cell to name it. It also links to the Tiny Tapeout viewer, which loads
-every polygon.
+every polygon. On a phone or tablet that link opens a simplified copy, without fill cells
+and memory insides, because the full chip needs more memory than a phone browser allows.
 
 | [Blocks](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=blocks) | [Layers](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=layers) | [Close-up](https://matthewk84.github.io/protocol-emulator-asic/viewer/?view=closeup) |
 | --- | --- | --- |

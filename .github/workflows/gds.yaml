@@ -55,6 +55,11 @@ jobs:
       - name: checkout repo
         uses: actions/checkout@v7
 
+      - name: Setup python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
       - name: Download submission artifacts
         uses: actions/download-artifact@v8
         with:
@@ -76,6 +81,8 @@ jobs:
           cp "$GDS_FILE" gds_bundle/tinytapeout.gds
           cp "$OAS_FILE" gds_bundle/tinytapeout.oas
           cp gds_render/gds_render.png gds_bundle/gds_render.png
+          pip install klayout==0.30.14
+          python3 scripts/light_layout.py "$OAS_FILE" gds_bundle/tinytapeout-light.oas
           python3 scripts/build_pages.py --out _site --gds-dir gds_bundle --check
 
       - name: Upload Pages artifact

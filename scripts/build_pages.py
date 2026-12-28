@@ -16,6 +16,8 @@ SILICON = ROOT / "docs" / "silicon"
 DOCS_IMAGES = ROOT / "docs" / "images"
 PROGRAMS = ROOT / "programs"
 
+GDS_FILES = ("tinytapeout.gds", "tinytapeout.oas", "tinytapeout-light.oas", "gds_render.png")
+
 PNGS = [
     "die-render-clean.png",
     "die-floorplan-annotated.png",
@@ -482,7 +484,7 @@ def assemble(out: Path, gds_dir: Path | None) -> None:
     (out / ".nojekyll").write_text("", encoding="utf-8")
 
     if gds_dir:
-        for name in ("tinytapeout.gds", "tinytapeout.oas", "gds_render.png"):
+        for name in GDS_FILES:
             src = gds_dir / name
             if not src.exists():
                 raise SystemExit(f"--gds-dir is missing {name}")
@@ -519,8 +521,8 @@ def check_links(out: Path) -> list[str]:
             target = (html.parent / rel).resolve()
             if rel.endswith("/"):
                 target = target / "index.html" if target.is_dir() or not target.exists() else target
-            # viewer links to ../tinytapeout.oas which may be absent on docs-only builds
-            if rel.endswith(("tinytapeout.oas", "tinytapeout.gds", "gds_render.png")):
+            # a docs-only build has no chip files
+            if rel.endswith(GDS_FILES):
                 continue
             if not target.exists():
                 errors.append(f"{html.relative_to(out)} missing {rel}")
