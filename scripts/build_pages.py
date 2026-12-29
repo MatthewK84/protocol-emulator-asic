@@ -171,6 +171,19 @@ PROGRAM_PURPOSE = {
     "eth_10baset_rx.s": "10BASE-T frame check and length at 10 Mbps, receive only",
     "eth_rx_10m.s": "10BASE-T receiver at 10 Mbps, keeps every byte in the packet buffer",
     "eth_tx_10m.s": "10BASE-T transmitter at 10 Mbps, fed by the packet buffer",
+    "frame_guard.s": "Forwards an order while the other lane checks it and can stop it",
+    "ws2812.s": "WS2812 LED strip at 800 kbit/s",
+    "onewire.s": "1-Wire controller: reset, write, read, CRC-8 check",
+    "i2c_regs.s": "I2C controller at 400 kHz: register reads, repeated START, clock stretching",
+    "spi_target.s": "SPI target that answers like a serial flash, modes 0 and 3",
+    "swd.s": "SWD debug probe: line reset, register reads and writes, parity",
+    "ps2_keyboard.s": "PS/2 keyboard, both directions",
+    "t55xx.s": "T55xx RFID tag writer. Makes the 125 kHz field",
+    "em4305.s": "EM4305 RFID tag writer. Makes the 125 kHz field",
+    "mdio.s": "Ethernet PHY control at 2.5 MHz, clauses 22 and 45",
+    "st7735.s": "ST7735 color display at 15 MHz",
+    "usb_power_delivery.s": "USB Power Delivery transmitter at 300 kbit/s",
+    "can.s": "CAN 2.0A at 500 kbit/s: arbitration, bit stuffing, CRC-15, acknowledge",
 }
 
 PIN_GROUPS = {
@@ -449,7 +462,9 @@ def build_project_data() -> dict:
             {"id": "#6 #7 #8", "title": "Hardcaml reference model, differential co-simulation, formal equivalence", "status": "DONE"},
             {"id": "#9 #10 #18", "title": "Fuzzer, unbounded k-induction proofs, Power of Ten audit in CI", "status": "DONE"},
             {"id": "#11 #12", "title": "60 MHz harden and recorded GDS metrics", "status": "DONE"},
-            {"id": "#13 #14 #15", "title": "USB low speed, Ethernet and JTAG programs. 10 Mbps Ethernet is receive only. SWD is not implemented.", "status": "DONE"},
+            {"id": "#13 #14 #15", "title": "USB low speed, 10 Mbps Ethernet both ways, JTAG, and SWD programs", "status": "DONE"},
+            {"id": "Library", "title": "I2C registers, SPI target, CAN, 1-Wire, PS/2, and WS2812 programs, judged by sigrok", "status": "DONE"},
+            {"id": "Frame guard", "title": "An order is checked while it passes through, 8 clocks from pin to pin", "status": "DONE"},
             {"id": "#16", "title": "Zybo Z7-20 build and loopback. Not run in Vivado or on the board.", "status": "NOT RUN"},
             {"id": "#17", "title": "RP2350 loader and Pmod design. Loader simulated; Pmod is a paper design.", "status": "NOT RUN"},
         ],
@@ -518,6 +533,7 @@ def check_links(out: Path) -> list[str]:
         for rel in href_re.findall(text):
             if rel.startswith(("http://", "https://", "mailto:", "#", "data:")):
                 continue
+            rel = rel.split("?", 1)[0]
             target = (html.parent / rel).resolve()
             if rel.endswith("/"):
                 target = target / "index.html" if target.is_dir() or not target.exists() else target

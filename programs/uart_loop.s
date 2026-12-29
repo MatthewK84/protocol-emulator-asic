@@ -3,19 +3,19 @@
 .org 0
     ldi wdl, 64
     ldi wdh, 0
-    oe p0, 1
     set p0, 1
+    oe p0, 1
     delay 16
     pull
     set p0, 0
-    delay 15
+    delay 14
     ldi cnt, 8
 txbit:
     out p0, lsb
-    delay 15
+    delay 14
     djnz cnt, txbit
     set p0, 1
-    delay 15
+    delay 14
     halt
 
 .org 128
@@ -28,9 +28,9 @@ txbit:
     ldi cnt, 8
     ldi isr, 0
 rxbit:
-    delay 15
+    delay 14
     in p0, lsb
     djnz cnt, rxbit
-    delay 15
+    delay 14
     push
     halt

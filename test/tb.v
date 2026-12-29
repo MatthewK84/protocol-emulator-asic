@@ -5,8 +5,10 @@
 module tb ();
 
   initial begin
-    $dumpfile("tb.fst");
-    $dumpvars(0, tb);
+    if (!$test$plusargs("nodump")) begin
+      $dumpfile("tb.fst");
+      $dumpvars(0, tb);
+    end
     #1;
   end
 

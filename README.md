@@ -5,13 +5,20 @@
 [![hardcaml](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/hardcaml.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/hardcaml.yaml)
 [![fuzz](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/fuzz.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/fuzz.yaml)
 
-**[Open the 3D viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/)** · [Datasheet site](https://matthewk84.github.io/protocol-emulator-asic/) · [Architecture and ISA](docs/architecture.md) · [Verification](docs/verification.md) · [Example programs](programs/README.md)
+**[See it work](https://matthewk84.github.io/protocol-emulator-asic/)** · [3D viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/) · [Datasheet](https://matthewk84.github.io/protocol-emulator-asic/datasheet/) · [Architecture and ISA](docs/architecture.md) · [Verification](docs/verification.md) · [Example programs](programs/README.md)
 
 # Dual-Engine Pin CPU
 
 This chip emulates serial protocols in software. It has two small processors, called
 lanes. Each one drives four pins, runs one 16-bit instruction per clock, and keeps its
 timing exact to the clock. To support another protocol, you load another program.
+
+**Judges: start here.**
+
+1. [The write-up](docs/writeup.md): the idea, the results, and what is missing.
+2. [The website](https://matthewk84.github.io/protocol-emulator-asic/): play the recordings and
+   watch the chip stop a bad order.
+3. [Run it in five minutes](docs/writeup.md#run-it-in-five-minutes).
 
 It is an entry for the
 [Jane Street Protocol Emulator ASIC Competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/),
@@ -60,9 +67,30 @@ the wire.
 | USB | 1.5 Mbps | Low speed, packets both ways, needs an outside transceiver |
 | JTAG | 1.71 MHz | Probe on one lane, target on the other |
 | Ethernet | 10 Mbps | Sends and receives whole frames up to 1,514 bytes, needs outside parts |
+| I2C registers | 400 kHz | Writes, reads, repeated START, clock stretching |
+| SPI target | up to 2 MHz | Answers like a flash memory |
+| SWD | about 2 MHz | Debug probe |
+| CAN 2.0A | 500 kbit/s | Sends and receives, gives way on arbitration, needs an outside transceiver |
+| 1-Wire | standard speed | Controller |
+| PS/2 | 12.5 kHz | Keyboard |
+| WS2812 | 800 kbit/s | LED strip |
+| MDIO * | 2.5 MHz | Controls an Ethernet PHY, clauses 22 and 45 |
+| ST7735 * | 15 MHz | Color display |
+| T55xx and EM4305 * | 125 kHz field | Writes RFID tags and makes the radio wave itself, needs a coil driver |
+| USB Power Delivery * | 300 kbit/s | Sends only, needs an outside line driver |
 
-These run in simulation, on the RTL and on the finished netlist. None has talked to a real
-device yet. [Program notes](programs/README.md) lists what each one leaves out.
+\* Not our choice: a [public random number](docs/random-draw.md) picked these five from a list of
+35, after the chip was finished. All five worked without changing it.
+
+[sigrok](https://sigrok.org), a logic analyzer tool that we did not write, reads back all of
+them except Ethernet, for which it has no decoder. None has talked to a real device yet.
+[Program notes](programs/README.md) lists what each one leaves out.
+
+### It can check a message while it passes through
+
+One lane forwards a trading order, and the other checks its quantity, price, and CRC at the
+same time. A bad order is cut off before it counts. A good one is delayed by 8 clocks, 133 ns,
+instead of its whole length. [How the frame guard works](docs/frame-guard.md)
 
 ## Results
 
@@ -73,10 +101,10 @@ device yet. [Program notes](programs/README.md) lists what each one leaves out.
 | Check | Result |
 | --- | --- |
 | Tiny Tapeout precheck | Passed, including the full KLayout DRC |
-| Tests on the finished netlist | 38 of 38 pass |
+| Tests on the finished netlist | 73 of 73 pass |
 | Formal properties | 10 of 10 proved for runs of any length; 18 of 18 planted bugs caught |
 | Hardcaml model | Proved equivalent to the RTL, from each module up to the whole core |
-| Rust and Hardcaml models | Match the RTL on every clock of all 26 programs and in random fuzzing |
+| Rust and Hardcaml models | Match the RTL on every clock of all 39 programs and in random fuzzing |
 
 The build also leaves warnings that do not block it: slew and load limits on SRAM pins, and
 159 Magic overlaps from the SRAM abstract.
@@ -117,10 +145,12 @@ The submission is due **January 18, 2027, 11:59 pm AoE**.
 
 | Read this | To learn |
 | --- | --- |
+| [Write-up](docs/writeup.md) | The whole project in ten minutes |
 | [Datasheet](docs/info.md) | What the chip does and how to use it |
 | [Architecture and ISA](docs/architecture.md) | How it is built, every instruction, the host commands |
 | [Framing latency](docs/framing-latency.md) | The clock count of each pin path |
 | [Verification](docs/verification.md) | What was checked, how, and where AI was used |
+| [Frame guard](docs/frame-guard.md) | Checking an order while it passes through |
 | [Wire format](docs/wire-format.md) | The example frame format |
 | [Formal properties](formal/README.md) | What is proved about the RTL |
 | [Power of Ten](docs/power-of-ten.md) | The coding rules and how they are enforced |

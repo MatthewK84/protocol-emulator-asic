@@ -8,9 +8,9 @@
     ldi cnt, 8
     ldi isr, 0
 bitloop:
-    delay 15
+    delay 14
     in p1, lsb
     djnz cnt, bitloop
-    delay 15
+    delay 14
     push
     halt

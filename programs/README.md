@@ -18,6 +18,19 @@ and trigger primitives.
 | `eth_10baset_rx.s` | 10BASE-T frame check and length at the full 10 Mbps, receive only |
 | `eth_tx_10m.s` | Sends whole 10BASE-T frames at 10 Mbps from the TX packet buffer |
 | `eth_rx_10m.s` | Keeps every byte of a 10 Mbps frame in the RX packet buffer |
+| `i2c_regs.s` | I2C controller at 400 kHz: register reads, repeated START, clock stretching |
+| `spi_target.s` | SPI target that answers like a serial flash, modes 0 and 3 |
+| `swd.s` | SWD debug probe: line reset, register reads and writes, parity |
+| `ps2_keyboard.s` | PS/2 keyboard, both directions |
+| `ws2812.s` | WS2812 LED strip at 800 kbit/s |
+| `onewire.s` | 1-Wire controller: reset, write, read, CRC-8 check |
+| `can.s` | CAN 2.0A at 500 kbit/s: arbitration, bit stuffing, CRC-15, acknowledge |
+| `t55xx.s` | T55xx RFID tag writer; the chip makes the 125 kHz field ([picked by the draw](../docs/random-draw.md)) |
+| `em4305.s` | EM4305 RFID tag writer; the chip makes the 125 kHz field (picked by the draw) |
+| `mdio.s` | Ethernet PHY control at 2.5 MHz: reads and writes, clauses 22 and 45 (picked by the draw) |
+| `st7735.s` | ST7735 color display at 15 MHz (picked by the draw) |
+| `usb_power_delivery.s` | USB Power Delivery transmitter: 4b5b, CRC-32, biphase mark (picked by the draw) |
+| `frame_guard.s` | Forwards an order while the other lane checks it and can stop it ([frame guard](../docs/frame-guard.md)) |
 | `wire_frame.s` | Dual-lane binary wire-format TX/RX with SFD lock, CRC-8, and timestamps |
 | `wire_frame_tx.s` | Lane 0 wire-format transmitter used by `wire_frame.s` |
 
@@ -100,7 +113,7 @@ The target must run its JTAG pins at **3.3 V**. That is the limit of the demo bo
 pins, and a 1.8 V part needs a level shifter. Connect grounds first, and do not
 power the target from the chip's pins. The probe assumes one device in the chain.
 
-SWD is not included. Its turnaround is `OE` on the data pin.
+`swd.s` is the two-wire version for Cortex-M parts.
 
 ### Ethernet
 
@@ -140,7 +153,55 @@ differential pair of about ±2.5 V, and some cables carry 48 V power. Needed in 
   demo board's RP2350 clock was +92 ppm, too close to rely on, so use a ±50 ppm or better
   oscillator on `clk` for anything that transmits
 
+## Protocol library
+
+These run at the real speed of each protocol. Every file header lists the bytes the host
+sends and gets back.
+
+| Program | Rate | Words | What it does not do |
+| --- | ---: | ---: | --- |
+| `i2c_regs.s` | 400 kHz | 89 | More than one controller on the bus |
+| `spi_target.s` | up to 2 MHz | 55 | Read data from memory; it only identifies itself |
+| `swd.s` | about 2 MHz | 108 | Retry after a WAIT reply; it reports it and stops |
+| `ps2_keyboard.s` | 12.5 kHz | 104 | Key repeat, which the host processor would send |
+| `ws2812.s` | 800 kbit/s | 15 | |
+| `onewire.s` | standard speed | 69 | Overdrive speed, search |
+| `can.s` | 500 kbit/s | 92 + 84 | 29-bit identifiers, remote frames, error frames, automatic retry |
+| `t55xx.s` | 125 kHz field | 44 | Read a tag; the host adds the opcode and address bits |
+| `em4305.s` | 125 kHz field | 48 | Read a tag; the host adds the parity bits |
+| `mdio.s` | 2.5 MHz | 66 | |
+| `st7735.s` | 15 MHz | 28 | Read from the display |
+| `usb_power_delivery.s` | 300 kbit/s | 143 + 3 | Receive, so it cannot see the answer to a message |
+
+The last five were [picked by a public random number](../docs/random-draw.md).
+
+How each one is checked (`test/test_library.py`, and `test/test_rfid.py` for the two tag writers):
+
+1. It talks to a device model written from the protocol's own rules, which fails on wrong
+   timing, parity, or CRC.
+2. The pins are recorded, and [sigrok](https://sigrok.org), a logic analyzer tool that shares
+   no code with this repository, must decode exactly what was sent
+   (`scripts/sigrok_check.py`).
+3. The same program with one planted mistake (`test/faults/`) must fail step 2.
+
+Wiring notes:
+
+- **3.3 V only.** PS/2 and WS2812 parts usually run at 5 V and need a level shifter.
+- **Pull-ups:** I2C, 1-Wire, and PS/2 lines are only ever pulled low by the chip. Each needs
+  a pull-up resistor to 3.3 V.
+- **CAN needs a transceiver** such as the SN65HVD230. Lane 0 `P0` and lane 1 `P1` both
+  drive its TXD through an AND gate, and RXD goes to lane 0 `P1` and lane 1 `P0`.
+- **RFID needs a coil driver.** `P0` is a logic signal for a driver stage and a coil tuned to
+  125 kHz. Never connect the coil to the pin.
+- **USB-C needs a line driver on CC.** The signal there swings 1.1 V with slow edges. A 3.3 V pin
+  is too strong and too fast for it.
+- **MDIO** needs a pull-up of about 1.5 kΩ. Check that the PHY uses 3.3 V.
+
+sigrok also reads back `uart_tx.s`, `spi_mode0.s` to `spi_mode3.s`, `usb_ls.s`, and `jtag_idcode.s`,
+and refuses a copy of each with one planted mistake. It has no 10 Mbps Ethernet decoder.
+
+None of these has run against a real device yet.
+
 ## Other notes
 
-- **PS/2**: clock and data are open-drain. Inhibit by driving clock low (`OE=1`). Sample data on the falling clock with `WAIT fall`. PS/2 devices are 5 V, so level shifting is required.
 - **I2C** needs external pull-ups to 3.3 V on the Pmod. The ASIC pins are push-pull capable. Open-drain is created by driving 0 and releasing with `OE`.

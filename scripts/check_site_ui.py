@@ -35,7 +35,8 @@ def main() -> int:
         for cre, name in BANNED:
             if cre.search(text):
                 hits.append(f"{rel}: {name}")
-        if path.name != "tokens.css":
+        # recorded values such as an LED color are data, not styling
+        if path.name not in {"tokens.css", "evidence.json"}:
             if HEX.search(text):
                 hits.append(f"{rel}: hardcoded hex")
             if RGB.search(text):

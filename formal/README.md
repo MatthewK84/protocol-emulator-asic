@@ -1,6 +1,6 @@
 # Formal checks
 
-Nine SymbiYosys jobs prove properties of the RTL in `src/`. Every job runs in
+Ten SymbiYosys jobs prove properties of the RTL in `src/`. Every job runs in
 `mode prove`: a base case plus k-induction, so a PASS holds for all time and not
 for a bounded number of clocks. `run_formal.py` checks for that and fails a job
 that only reaches a bounded result.

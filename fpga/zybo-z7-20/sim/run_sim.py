@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: © 2026 Matthew Kolakowski
 # SPDX-License-Identifier: Apache-2.0
-"""Simulate the Zybo wrapper: it must pass wired, and fail with a jumper or the ROM missing."""
+"""Simulate the Zybo wrapper: it must pass wired, pass again with SW1 up, and fail with a jumper or the ROM missing."""
 
 from __future__ import annotations
 
@@ -25,13 +25,16 @@ class Case:
     cut: int
     rom: str
     want: str
+    laps: int = 0
 
 
 # Vivado fills block RAM with zeros when the ROM file is missing.
 CASES: tuple[Case, ...] = (
-    Case("wired", 0, "script", "SELFTEST PASS tests=6"),
+    Case("wired", 0, "script", "SELFTEST PASS tests=7 passes=1"),
+    Case("repeat, SW1 up", 0, "script", "SELFTEST PASS tests=7 passes=2", laps=2),
     Case("no JE1-JE7", 1, "script", "SELFTEST FAIL test=1"),
     Case("no JE2-JE3", 2, "script", "SELFTEST FAIL test=2"),
+    Case("no codec", 4, "script", "SELFTEST FAIL test=7"),
     Case("empty ROM", 0, "zeros", "SELFTEST FAIL test=0"),
 )
 
@@ -53,7 +56,7 @@ def run_case(vvp: Path, case: Case) -> str:
         folder.mkdir()
         (folder / "selftest.hex").write_text("00000\n" * ROM_WORDS, encoding="utf-8")
     done = subprocess.run(
-        ["vvp", "-n", str(vvp), f"+cut={case.cut}"],
+        ["vvp", "-n", str(vvp), f"+cut={case.cut}", f"+laps={case.laps}"],
         cwd=folder, capture_output=True, text=True, check=True, timeout=300,
     )
     return done.stdout.strip()

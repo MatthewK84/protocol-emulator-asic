@@ -2,8 +2,9 @@
 
 Runs the unmodified chip RTL on a Digilent Zybo Z7-20 (`xc7z020clg400-1`). The eight
 SRAM macros become block RAM and nothing else in `src/` changes. After power-up
-the board loads six programs over the host SPI port, reads every word back, runs
-them through jumper wires, and shows the verdict on an LED.
+the board loads seven programs over the host SPI port, reads every word back, runs them,
+and shows the verdict on an LED. The first six use jumper wires. The seventh talks I2C to a
+real part: the SSM2603 audio codec that Digilent soldered to the board.
 
 **Status: not run on hardware.** No Vivado report or board result exists in this
 repository yet. What has been checked: the wrapper passes in simulation, fails when
@@ -13,7 +14,8 @@ Digilent's master XDC; Yosys maps it to 7-series cells with no errors.
 ## You need
 
 - Vivado with Zynq-7000 support. The free edition covers this part.
-- `python3` on the path that Vivado sees.
+- `python3` on the path that Vivado sees. On Windows the command must be named `python3`, not
+  only `python`.
 - Two male-to-male jumper wires for the Pmod sockets.
 - Optional: a logic analyzer.
 
@@ -28,7 +30,8 @@ python3 report.py build/60
 
 The script stops before the bitstream if timing fails or the test ROM did not load. An FPGA is slower than the
 ASIC in some paths, so if 60 MHz fails, build 33 and use that in the next command
-too. Set JP5 to JTAG and JP6 to match your power source.
+too. Set JP5 to JTAG and JP6 to match your power source: USB for the cable in J12, WALL for a
+supply in J17. If the board resets while on USB, the port gives too little current.
 
 ## Wire it
 
@@ -46,12 +49,12 @@ ground, and 6 and 12 are 3.3 V. Never connect a 5 V signal.
 
 ## Run it
 
-Set SW0 and SW1 down, then press BTN0. The test takes about 6 ms.
+Set SW0 and SW1 down, then press BTN0. The test takes about 7 ms.
 
 | LD6 | Meaning |
 | --- | --- |
 | Blue | Running |
-| Green | All six passed; LD1 and LD2 are lit (the number 6) |
+| Green | All seven passed; LD0, LD1, and LD2 are lit (the number 7) |
 | Red | Failed; LD0 to LD3 show the test number in binary, or 0 if the test ROM is empty |
 
 | Test | Program | Checks |
@@ -59,15 +62,21 @@ Set SW0 and SW1 down, then press BTN0. The test takes about 6 ms.
 | 1 | `uart_loop` | Lane 0 `uart_tx` to lane 1 `uart_rx`, bytes `00 FF A7 55` |
 | 2 to 5 | `spi_mode0` to `spi_mode3` | MOSI looped to MISO, bytes `C3 5A` |
 | 6 | `wire_frame` | Two good frames accepted, three bad ones rejected |
+| 7 | `i2c_regs` | Resets the audio codec, reads its line volume register (`0x097` in the data sheet), writes `0x01F`, and reads that back |
+
+Test 7 is the one that matters most. The part on the other end was made by another company,
+and the value it must answer comes from its data sheet. It needs no wires, and the
+codec's outputs stay muted.
 
 Checklist:
 
-- [ ] Wired: LD6 goes green and LD1 and LD2 are lit.
+- [ ] Wired: LD6 goes green and LD0, LD1, and LD2 are lit.
 - [ ] Remove JE1-JE7 and press BTN0: red, LEDs show 1.
 - [ ] Refit it, remove JE2-JE3, press BTN0: red, LEDs show 2.
-- [ ] Refit both and raise SW1: the test repeats and LD6 stays green. LD0 to LD3
-      count every 1024 passes. Any failure stops the run and turns LD6 red.
-- [ ] Save a logic analyzer capture of JE1 to JE4 during a run.
+- [ ] Refit both, raise SW1, and press BTN0: the test repeats and LD6 stays green. LD0 to
+      LD3 count every 1024 passes. The count stops at 65,535 passes, after about 7 minutes at
+      60 MHz or 13 at 33 MHz. Then all four stay lit. Any failure stops the run and turns LD6 red.
+- [ ] Optional: save a logic analyzer capture of JE1 to JE4 during a run.
 
 The two removals matter. They show that green depends on real pins.
 
@@ -75,8 +84,14 @@ The two removals matter. They show that green depends on real pins.
 
 - **Logic analyzer:** probe JE1 to JE4 and a ground pin. At 60 MHz a UART bit is
   16 clocks (267 ns), so sample at 100 MS/s or faster.
-- **ILA:** build with `-tclargs 60 ila`, load, then open `build/60/zybo_top.ltx` in
-  the Vivado hardware manager. Trigger on `uio_oe != 0`. It holds 4096 clocks.
+- **ILA**, Vivado's built-in logic analyzer. Not tried yet.
+  1. Save the output of `report.py` first. This build overwrites `build/60`.
+  2. Build with `-tclargs 60 ila`.
+  3. In the Vivado hardware manager, program the board with `build/60/zybo_top.bit` and
+     `build/60/zybo_top.ltx`.
+  4. Trigger on `uio_oe != 0`, with the trigger at sample 100. Arm it, and press BTN0. It holds
+     4096 clocks, which covers all four bytes of test 1.
+  5. In the Tcl console: `write_hw_ila_data -csv_file uart.csv [upload_hw_ila_data hw_ila_1]`
 
 ## Drive it from a real SPI host
 
@@ -107,20 +122,14 @@ FPGA result says anything about ASIC timing, SRAM behavior, or power-up state.
 
 ## Record results
 
-Paste the output of `report.py` here together with the Vivado version, the date,
-and the commit. The script copies numbers from Vivado's reports and exits with an
+Fill in [results/README.md](results/README.md) and add a photo of the board. `report.py`
+prints the table for it. The script copies numbers from Vivado's reports and exits with an
 error if one is missing.
-
-| Item | Result |
-| --- | --- |
-| Commit, Vivado version, date | not run |
-| `report.py` table | not run |
-| Checklist above | not run |
 
 ## Without Vivado
 
 ```sh
-python3 sim/run_sim.py          # wired, each jumper missing, and an empty ROM
+python3 sim/run_sim.py          # wired, repeated, each part missing, and an empty ROM
 python3 check.py Zybo-Z7-Master.xdc   # the argument is optional
 ```
 

@@ -39,11 +39,15 @@ CI runs all of these on every push, except where noted.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| cocotb on RTL | `cd test && make` | 43 of 43 pass |
-| cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
+| cocotb on RTL | `cd test && make` | 103 of 103 pass |
+| cocotb on the netlist | `gds` workflow, `gl_test` job ([job 162817173343](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52606173799/job/162817173343)) | `TESTS=77 PASS=73 FAIL=0 SKIP=4`. The four are too long for this run: three with random orders and one that only records |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 10 of 10 proved, unbounded; 18 of 18 mutants caught |
-| Differential co-simulation | `python3 scripts/diff_cosim.py` | 26 programs, 1210184 cycles, no mismatch |
+| Protocol library | `cd test && make COCOTB_TEST_MODULES=test_library,test_rfid` | Every program talks to a device model. The two RFID programs run on RTL only |
+| sigrok | `python3 scripts/sigrok_check.py` | 19 of 19 read back; 19 of 19 planted mistakes refused |
+| Frame guard | `cd test && make COCOTB_TEST_MODULES=test_frame_guard` | All limits, 240 random orders, 8 clocks for every edge |
+| Website | `python3 scripts/check_pages_layout.py` | Every control used at five screen sizes |
+| Differential co-simulation | `python3 scripts/diff_cosim.py` | 39 programs, 2653288 cycles, no mismatch |
 | Fuzzing | `python3 scripts/fuzz.py --seed 1 --cases 400` | No mismatch, 106 of 106 coverage bins; new seed every night |
 | Hardcaml equivalence | `python3 formal/equiv/run_equiv.py` | 12 of 12 modules proved; 5 of 5 mutants caught |
 | Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | 51 tests pass, no warnings |
@@ -116,7 +120,7 @@ bytes from one lane to the other at 10 Mbps, with the host at its SPI limit.
 | `lane` | prove (unbounded) | 3 | PASS |
 | `latmon` | prove (unbounded) | 3 | PASS |
 | `leaf` | prove (unbounded) | 3 | PASS |
-| `pktbuf` | prove (unbounded) | 2 | PASS |
+| `pktbuf` | prove (unbounded) | 3 | PASS |
 | `top` | prove (unbounded) | 4 | PASS |
 | `watchdog` | prove (unbounded) | 2 | PASS |
 
@@ -146,7 +150,8 @@ Every `programs/*.s` image is loaded through the host loader:
 `uart_tx`, `uart_rx`, `spi_mode0`..`spi_mode3`, `i2c_write`, `i2c_400k_note`,
 `crc_frame`, `cross_trigger`, `cutthru_fwd`, `cutthru_loop`, `cutthru_rx`,
 `crc_stream`, `usb_ls`, `jtag_idcode`, `eth_10baset`, `eth_10baset_rx`,
-`eth_tx_10m`, `eth_rx_10m`, `cutthru_tx`, `cutthru_xt`, `wire_frame`, and `wire_frame_tx`.
+`eth_tx_10m`, `eth_rx_10m`, `cutthru_tx`, `cutthru_xt`, `wire_frame`, `wire_frame_tx`,
+and the rest of the folder, 34 in all.
 
 ```sh
 eval $(opam env)
@@ -164,7 +169,7 @@ Captured fault-injection trace:
 MISMATCH cycle=41 signal=uo_out expected=0xe actual=0xf instr=0x0000 program=crc_frame seed=1
 ```
 
-A local run of all 26 programs compared 1210184 cycles with 100% pin and
+A local run of all 39 programs compared 2653288 cycles with 100% pin and
 architectural agreement between `src/`, Hardcaml, and the Rust model.
 
 The Rust model is checked on every program and every clock. The testbench writes
@@ -276,17 +281,22 @@ repository, in two stages.
    co-simulation, equivalence checks, the audit script, and the documentation site.
 2. **Claude Code** (commits after pull request #27): the 60 MHz fetch path, the unbounded
    proofs and mutation checks, the fuzzer, streaming CRC, the benchmark, the USB, JTAG, and
-   Ethernet programs, the Zybo build, the RP2350 loader, the Pmod design, the harden
-   sweeps, and this documentation pass.
+   Ethernet programs, the packet buffers, the protocol library, the frame guard, the Zybo
+   build, the RP2350 loader, the Pmod design, the harden sweeps, the website, and the
+   documents.
 
 The second stage found and fixed bugs in the first: the `SYNC` bit helpers did not decode
 per bit, back-to-back FIFO instructions were wrong, a second watchdog timeout fired at
 once, `HOST_STEP` never executed, and a CRC read right after a step was stale.
 
-The author set the goals and made these decisions:
+The agents also supplied ideas, not only code. The packet buffers, the frame guard, the
+protocol library, the public random draw, sigrok as an outside judge, and the planted
+mistakes were agent proposals that the author approved.
+
+The author reviewed every line of code, set the goals, and made these decisions:
 
 - The two-lane design, to align with Jane Street's trading requirements.
-- Which protocols to support. They had to fit the contest parameters and run on a board the
+- Which protocols to support first. They had to fit the contest parameters and run on a board the
   author owns, the Zybo Z7-20, so that the entry is more than a toy.
 - Holding the code to the Power of Ten rules, adapted for this repository in
   [power-of-ten.md](power-of-ten.md).
