@@ -74,6 +74,13 @@ the wire.
 | 1-Wire | standard speed | Controller |
 | PS/2 | 12.5 kHz | Keyboard |
 | WS2812 | 800 kbit/s | LED strip |
+| MDIO * | 2.5 MHz | Controls an Ethernet PHY, clauses 22 and 45 |
+| ST7735 * | 15 MHz | Color display |
+| T55xx and EM4305 * | 125 kHz field | Writes RFID tags and makes the radio wave itself, needs a coil driver |
+| USB Power Delivery * | 300 kbit/s | Sends only, needs an outside line driver |
+
+\* Not our choice: a [public random number](docs/random-draw.md) picked these five from a list of
+35, after the chip was finished. All five worked without changing it.
 
 [sigrok](https://sigrok.org), a logic analyzer tool that we did not write, reads back all of
 them except Ethernet, for which it has no decoder. None has talked to a real device yet.
@@ -97,7 +104,7 @@ instead of its whole length. [How the frame guard works](docs/frame-guard.md)
 | Tests on the finished netlist | 38 of 38 pass |
 | Formal properties | 10 of 10 proved for runs of any length; 18 of 18 planted bugs caught |
 | Hardcaml model | Proved equivalent to the RTL, from each module up to the whole core |
-| Rust and Hardcaml models | Match the RTL on every clock of all 34 programs and in random fuzzing |
+| Rust and Hardcaml models | Match the RTL on every clock of all 39 programs and in random fuzzing |
 
 The build also leaves warnings that do not block it: slew and load limits on SRAM pins, and
 159 Magic overlaps from the SRAM abstract.

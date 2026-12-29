@@ -62,9 +62,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--traces", type=Path, default=TRACES)
     parser.add_argument("--json", type=Path, help="write the results here")
+    parser.add_argument("--recorded", action="store_true", help="leave out programs that were not run")
     args = parser.parse_args()
+    chosen = [s for s in SPECS if not args.recorded or (args.traces / f"{s.name}.fault.bin").exists()]
     try:
-        results = [judge(spec, args.traces) for spec in SPECS]
+        results = [judge(spec, args.traces) for spec in chosen]
     except (OSError, subprocess.SubprocessError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -79,7 +81,9 @@ def main() -> int:
     if args.json:
         args.json.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
     print(f"{len(results) - failed} of {len(results)} pass")
-    return 1 if failed else 0
+    if len(chosen) < len(SPECS):
+        print(f"not recorded: {', '.join(s.name for s in SPECS if s not in chosen)}")
+    return 1 if failed or not results else 0
 
 
 if __name__ == "__main__":

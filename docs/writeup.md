@@ -74,9 +74,24 @@ one bit. The PS/2 keyboard gives way when the PC wants to talk.
 ### Five protocols that we did not choose
 
 If the author chooses the protocols, the author chooses the easy ones. So a public random
-number picks five from a list of 35. We published the list, the rules, and the script before
-the number existed. [random-draw.md](random-draw.md) has the rules and every result, including
-what fails.
+number picked five from a list of 35. We published the list, the rules, and the script before
+the number existed. It drew these:
+
+| Drawn | Speed | Instructions |
+| --- | ---: | ---: |
+| T55xx RFID tag writer | 125 kHz field | 44 |
+| MDIO, Ethernet PHY control | 2.5 MHz | 66 |
+| ST7735 color display | 15 MHz | 28 |
+| EM4305 RFID tag writer | 125 kHz field | 48 |
+| USB Power Delivery transmitter | 300 kbit/s | 146 |
+
+All five work in simulation at their real speed, and the chip did not change. For the RFID tags it
+makes the radio wave itself and writes data by pausing it. USB Power Delivery needs an edge
+every 100 clocks while the code looks up symbols and computes a CRC. So lane 1 became a
+metronome: it gives lane 0 a signal for each edge.
+
+Three of them do only half a job. The tag writers do not read tags, and the USB program sends
+but does not receive. [random-draw.md](random-draw.md) has the rules and all results.
 
 ## Checking an order while it leaves
 
@@ -111,7 +126,7 @@ The same AI agent wrote most programs and most of the models that test them. A s
 misunderstanding would pass every test. We used three things against that.
 
 **A judge we did not write.** The tests record the chip's pins. sigrok, an open source logic
-analyzer tool, then has to read back exactly what was sent. It does so for 14 programs. It
+analyzer tool, then has to read back exactly what was sent. It does so for 19 programs. It
 found a real mistake: our UART used 17 clocks per bit where the comment said
 16. Our own test had accepted that.
 
@@ -121,7 +136,7 @@ the check notices.
 | What we break | What must notice | Caught |
 | --- | --- | ---: |
 | One line of the chip | The matching proof | 18 of 18 |
-| One line of a protocol program | sigrok | 14 of 14 |
+| One line of a protocol program | sigrok | 19 of 19 |
 | The chip, but not its Hardcaml version | The equivalence proof | 5 of 5 |
 | The FPGA build: cut wires, a missing part, no program | Its self-test | 4 of 4 |
 | One output bit for one clock | The clock-by-clock comparison | 1 of 1 |
@@ -132,7 +147,7 @@ also written a second time in Hardcaml, and all 12 modules are proved to behave 
 the Verilog.
 
 Three models, in Verilog, Hardcaml, and Rust, run every program and must agree on every clock.
-Over 34 programs and 2,020,456 clocks they never differed. A fuzzer repeats this with new
+Over 39 programs and 2,653,288 clocks they never differed. A fuzzer repeats this with new
 random programs every night.
 
 [verification.md](verification.md) lists every check, the command that runs it, and what it does not
@@ -188,11 +203,12 @@ git clone https://github.com/MatthewK84/protocol-emulator-asic
 cd protocol-emulator-asic
 pip install -r test/requirements.txt
 (cd test && make COCOTB_TEST_MODULES=test_library,test_frame_guard)
-python3 scripts/sigrok_check.py
+python3 scripts/sigrok_check.py --recorded
 ```
 
 The last command prints one line for each protocol: whether sigrok read it back, and whether it
-refused the copy with a planted mistake. `cd test && make` runs everything and takes longer.
+refused the copy with a planted mistake. `cd test && make` runs everything, with the two
+RFID programs too, and takes longer.
 
 ## Who did what
 

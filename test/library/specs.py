@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What each program sends, and what sigrok's own decoder must read back.
 
-test_library.py records the pins. scripts/sigrok_check.py gives the recording to sigrok.
+test_library.py and test_rfid.py record the pins. scripts/sigrok_check.py gives the recording to sigrok.
 `fault` is one line of the program and the mistake that replaces it. sigrok must refuse
 the recording of that program.
 """
@@ -37,6 +37,14 @@ CAN_ID, CAN_DATA = 0x123, bytes.fromhex("deadbeef00ff")
 SWD_IDCODE = 0x0BC11477
 SWD_POWER_UP = 0x10000000
 I2C_ADDRESS = 0x50
+TAG_CONFIG = 0x00148040         # T55xx block 0: RF/64, Manchester, send blocks 1 and 2
+EM_CONFIG = 0x0001805F          # EM4305 word 4: RF/64, Manchester, send words 5 and 6
+PHY_ADDRESS = 1
+PHY_ID = (0x2000, 0x5C90)
+TFT_WINDOW = ((2, 4), (1, 2))   # columns, rows
+TFT_PIXELS = (0xF800, 0x07E0, 0x001F, 0xFFFF, 0x1234, 0xA5C3)
+SOURCE_CAP = bytes.fromhex("a141 2c910108 2cd10200 2cb10400 f4410600")
+PS_RDY = bytes.fromhex("a603")
 SPI_PINS = ((3, "CS"), (0, "SCK"), (1, "MOSI"), (2, "MISO"))
 
 
@@ -171,5 +179,84 @@ SPECS: tuple[DecodeSpec, ...] = (
         ),
         fault=("jnz nostuff", "jmp nostuff"),
         pins=((1, "Bus"),),
+    ),
+    DecodeSpec(
+        name="t55xx",
+        title="T55xx RFID tag writer",
+        # Pauses last 10 field periods or more. sigrok looks for 20 unless told otherwise.
+        decoders="t55xx:data=0:start_gap=8:w_gap=8",
+        annotations="t55xx=opcode:lock:data:address:password:bitrate",
+        expect=(
+            "Opcode: 10", "Lock: 0", "Data: 148040", "Addr: 0",
+            "Safer Key: 0", "Data Bit Rate: RF/64", "Modulation: Manchester", "PSK-CF: RF/2", "AOR: 0",
+            "Max-Block: 2", "PWD: 0", "ST-sequence terminator: 0", "POR delay: 0",
+        ),
+        fault=("ldi cnt, 56", "ldi cnt, 40"),
+        pins=((0, "Coil"),),
+        divider=12,
+    ),
+    DecodeSpec(
+        name="mdio",
+        title="MDIO (Ethernet PHY control)",
+        decoders="mdio:mdc=0:mdio=1",
+        annotations="mdio=decode:frame-error",
+        expect=(
+            "WRITE: 1200 PHYAD: 01 REGAD: 00",
+            "READ:  2000 PHYAD: 01 REGAD: 02", "READ:  5C90 PHYAD: 01 REGAD: 03",
+            "ADDR: 0008 READ:  9C5A PRTAD: 01 DEVAD: 01",
+        ),
+        fault=("ldi x, 3", "ldi x, 2"),
+        pins=((0, "MDC"), (1, "MDIO")),
+    ),
+    DecodeSpec(
+        name="st7735",
+        title="ST7735 color display",
+        decoders="st7735:cs=0:clk=1:mosi=2:dc=3",
+        annotations="st7735=command:data:description",
+        # sigrok names a command when it sees the next one.
+        expect=(
+            "3A", "05", "36", "COLMOD: Interface pixel format",
+            "C8", "29", "MADCTL: Memory data address control",
+            "2A", "DISPON: Display on", "00", "02", "00", "04",
+            "2B", "CASET: Column address set", "00", "01", "00", "02",
+            "2C", "RASET: Row address set",
+            *(f"{byte:02X}" for color in TFT_PIXELS for byte in color.to_bytes(2, "big")),
+            "00", "RAMWR: Memory write",
+        ),
+        fault=("set p3, 0", "set p3, 1"),
+        pins=((0, "CS"), (1, "SCK"), (2, "MOSI"), (3, "D/C")),
+    ),
+    DecodeSpec(
+        name="em4305",
+        title="EM4305 RFID tag writer",
+        decoders="em4305:data=0",
+        annotations="em4305=opcode:data:address:password:bitrate",
+        # sigrok prints data bytes in wire order, so 5F 80 01 00 reads FA 1 80 0.
+        expect=(
+            "Write word", "Row parity OK", "Addr: 4", "Zero bits", "Row parity OK",
+            "Data: FA", "Row parity OK", "Data: 1", "Row parity OK", "Data: 80", "Row parity OK",
+            "Data: 0", "Row parity OK", "Column parity OK", "Stop bit",
+            "Data rate: RF/64", "Encoder: Manchester", "Zero bits", "Delayed on: No delay",
+            "Last default read word: 6", "Read login: 0", "Zero bits", "Write login: 0", "Zero bits",
+            "Disable: 0", "Reader talk first: 0", "Zero bits", "Pigeon mode: 0", "Reserved",
+        ),
+        fault=("ldi cnt, 31", "ldi cnt, 40"),
+        pins=((0, "Coil"),),
+        divider=12,
+    ),
+    DecodeSpec(
+        name="usb_power_delivery",
+        title="USB Power Delivery",
+        decoders="usb_power_delivery:cc1=0",
+        annotations="usb_power_delivery=type:sop:header:data:crc:eop:warnings:src:snk:payload",
+        expect=(
+            "SOP", "H:41a1", "(r3) SRC[0]: SOURCE CAP",
+            "[0]0801912c", "[1] [Fixed] 5V 3A (15W) [unconstrained]", "[1]0002d12c", "[2] [Fixed] 9V 3A (27W)",
+            "[2]0004b12c", "[3] [Fixed] 15V 3A (45W)", "[3]000641f4", "[4] [Fixed] 20V 5A (100W)",
+            "CRC:2fd866bd", "EOP",
+            "SOP", "H:03a6", "(r3) SRC[1]: PS RDY", "CRC:208d582a", "EOP",
+        ),
+        fault=("crcstep", "nop"),
+        pins=((0, "CC"),),
     ),
 )

@@ -178,6 +178,11 @@ PROGRAM_PURPOSE = {
     "spi_target.s": "SPI target that answers like a serial flash, modes 0 and 3",
     "swd.s": "SWD debug probe: line reset, register reads and writes, parity",
     "ps2_keyboard.s": "PS/2 keyboard, both directions",
+    "t55xx.s": "T55xx RFID tag writer. Makes the 125 kHz field",
+    "em4305.s": "EM4305 RFID tag writer. Makes the 125 kHz field",
+    "mdio.s": "Ethernet PHY control at 2.5 MHz, clauses 22 and 45",
+    "st7735.s": "ST7735 color display at 15 MHz",
+    "usb_power_delivery.s": "USB Power Delivery transmitter at 300 kbit/s",
     "can.s": "CAN 2.0A at 500 kbit/s: arbitration, bit stuffing, CRC-15, acknowledge",
 }
 

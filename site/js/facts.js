@@ -67,7 +67,8 @@ export const BLOCKS = {
   },
 };
 
-/** @typedef {{rate: string, netlist: boolean, note: string}} ProtocolFacts */
+/** `start` is the clock where the recording opens, past a long preamble. */
+/** @typedef {{rate: string, netlist: boolean, note: string, start?: number}} ProtocolFacts */
 
 /** Keyed by the program name in evidence.json. @type {Record<string, ProtocolFacts>} */
 export const PROTOCOLS = {
@@ -85,4 +86,9 @@ export const PROTOCOLS = {
   ws2812: { rate: "800 kbit/s", netlist: false, note: "Four colors for an LED strip." },
   onewire: { rate: "standard speed", netlist: false, note: "Finds a temperature sensor and reads its memory, CRC included." },
   can: { rate: "500 kbit/s", netlist: false, note: "Sends one message and acknowledges one from another node." },
+  t55xx: { rate: "125 kHz field", netlist: false, start: 240000, note: "Picked by the draw. The chip makes the radio field and writes a tag by pausing it." },
+  mdio: { rate: "2.5 MHz", netlist: false, note: "Picked by the draw. Sets up an Ethernet PHY, reads its identity, and reads an extended register." },
+  st7735: { rate: "15 MHz", netlist: false, note: "Picked by the draw. Wakes a color display and paints six pixels." },
+  em4305: { rate: "125 kHz field", netlist: false, start: 246000, note: "Picked by the draw. A different RFID tag with its own pauses and parity bits." },
+  usb_power_delivery: { rate: "300 kbit/s", netlist: false, start: 12400, note: "Picked by the draw. A charger offers 5, 9, 15, and 20 volts, then says the power is ready." },
 };

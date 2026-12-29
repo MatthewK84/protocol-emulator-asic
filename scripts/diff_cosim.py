@@ -63,6 +63,11 @@ CFG = {
     "ps2_keyboard": {"mask": 1, "tx0": -1, "tx": "1c", "run": 90000, "stim": 9, "crc8": 1},
     "can": {"mask": 3, "tx0": -1, "tx": "1324607f", "run": 12000, "stim": 10, "crc8": 1},
     "frame_guard": {"mask": 3, "tx0": -1, "run": 9000, "stim": 12, "crc8": 2},
+    "t55xx": {"mask": 1, "tx0": -1, "tx": "01024000", "run": 185000, "stim": 0},
+    "em4305": {"mask": 1, "tx0": -1, "tx": "01024000", "run": 190000, "stim": 0},
+    "mdio": {"mask": 1, "tx0": -1, "tx": "508212006086", "run": 6000, "stim": 9},
+    "st7735": {"mask": 1, "tx0": -1, "tx": "013a810500", "run": 3000, "stim": 0},
+    "usb_power_delivery": {"mask": 3, "tx0": -1, "tx": "02a60300", "run": 36000, "stim": 0, "crc32": 1},
     "wire_frame": {"mask": 3, "tx0": -1, "run": 25000, "stim": 4, "crc8": 1},
     "wire_frame_tx": {"mask": 1, "tx0": -1, "run": 9000, "stim": 0, "crc8": 1},
 }

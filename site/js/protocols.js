@@ -62,6 +62,7 @@ class Panel {
     this.protocol = group[0];
     this.faulty = false;
     this.width = 0;
+    this.scroller = make("div", "scroll");
   }
 
   /** @param {boolean} faulty */
@@ -73,16 +74,19 @@ class Panel {
 
   /** @param {number} factor */
   zoom(factor) {
+    const place = this.scroller.scrollLeft / this.width;
     this.width = Math.min(MAX_WIDTH, this.width * factor);
     this.draw();
+    this.scroller.scrollLeft = place * this.width;
   }
 
   draw() {
     const { protocol } = this;
     const recording = this.faulty ? protocol.bad : protocol.good;
     const facts = PROTOCOLS[protocol.name];
-    const scroller = make("div", "scroll");
-    const wave = make("div", "wave", [wireNames(recording.wires), scroller]);
+    const opening = this.width === 0;
+    this.scroller = make("div", "scroll");
+    const wave = make("div", "wave", [wireNames(recording.wires), this.scroller]);
     this.box.replaceChildren(
       make("div", "recording-head", [
         make("div", "", [make("h3", "", [protocol.title]), make("p", "", [facts.note])]),
@@ -93,15 +97,16 @@ class Panel {
     );
     const last = Math.max(...recording.wires.flatMap((wire) => wire.moves), ...recording.sigrok.map((r) => r.to));
     const span = { from: 0, to: Math.min(recording.clocks, last * 1.02) };
-    const room = scroller.clientWidth - MARGIN;
-    this.width = this.width === 0 ? readableWidth(recording, room) : Math.max(room, this.width);
+    const room = this.scroller.clientWidth - MARGIN;
+    this.width = opening ? readableWidth(recording, room) : Math.max(room, this.width);
     const wrong = (/** @type {number} */ i) => this.faulty && recording.sigrok[i].text !== protocol.expect[i];
     const paper = make("div", "paper", [
       drawWires(recording.wires, span, this.width),
       drawReadings(recording.sigrok, span, this.width, wrong),
     ]);
     paper.style.width = `${this.width}px`;
-    scroller.append(paper);
+    this.scroller.append(paper);
+    if (opening) this.scroller.scrollLeft = (facts.start ?? 0) / span.to * this.width;
   }
 
   /** @returns {HTMLElement} */
@@ -124,8 +129,9 @@ class Panel {
   /** @param {Recording} recording @returns {HTMLElement} */
   caption(recording) {
     const { mistake, name, decoder } = this.protocol;
+    const wrong = recording.sigrok.length === 0 ? "sigrok then reads nothing. " : "Red boxes are what sigrok then read wrong. ";
     const how = this.faulty
-      ? [`The line `, make("code", "", [mistake.line]), " became ", make("code", "", [mistake.becomes]), ". Red boxes are what sigrok then read wrong. "]
+      ? [`The line `, make("code", "", [mistake.line]), " became ", make("code", "", [mistake.becomes]), `. ${wrong}`]
       : [`The boxes are what sigrok's ${decoder} decoder read from the pins. `];
     return make("p", "small", [
       `Recorded for ${timeOf(recording.clocks)}. `, ...how, link("Program source", `${SOURCE}/programs/${name}.s`), ".",

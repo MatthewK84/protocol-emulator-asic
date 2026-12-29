@@ -36,6 +36,7 @@ USB_CRC = (0xA001, 0xFFFF, 0xFFFF, 0x40 | 16)
 USB_RX_CRC = (0xA001, 0xFFFF, 0xB001, 0x40 | 16)
 PARITY_EVEN = (1, 0, 0, 1)
 PARITY_ODD = (1, 1, 0, 1)
+CRC32 = (0xEDB88320, 0xFFFFFFFF, 0xFFFFFFFF, 0x40 | 32)
 CAN_TX_CRC = (0x4599, 0, 0, 15)
 CAN_RX_CRC = (0x4599, 0, 0x4599, 15)
 LANE0_HALTED = 0x04
@@ -81,7 +82,7 @@ class Rig:
 
 
 async def rig(dut, image: Path, strict: bool, crc: dict[int, tuple[int, ...]] | None = None,
-              ctl: int = TX_ON | RX_ON, route: Callable[[int], int] | None = None) -> Rig:
+              ctl: int = TX_ON | RX_ON, route: Callable[[int], int] | None = None, pull: int = 0xFF) -> Rig:
     await pulse_reset(dut)
     host = Host(dut, gap=1)
     for addr, token in enumerate(image.read_text(encoding="utf-8").split()):
@@ -91,7 +92,7 @@ async def rig(dut, image: Path, strict: bool, crc: dict[int, tuple[int, ...]] | 
         for field, word in enumerate(words):
             await host.write_crc(lane, field, word)
     await configure(host, ctl)
-    return Rig(dut, host, Bus(dut, route=route), strict)
+    return Rig(dut, host, Bus(dut, pull, route), strict)
 
 
 async def run_ws2812(dut, image: Path, strict: bool) -> Bus:
@@ -265,6 +266,70 @@ async def run_can(dut, image: Path, strict: bool) -> Bus:
     return r.bus
 
 
+def mdio_frame(clause: int, code: int, port: int, where: int, data: int | None = None) -> bytes:
+    """Start, operation, two addresses, turnaround, and the data of a write."""
+    head = (clause == 22) << 14 | code << 12 | port << 7 | where << 2 | 2
+    return head.to_bytes(2, "big") + (b"" if data is None else data.to_bytes(2, "big"))
+
+
+async def run_mdio(dut, image: Path, strict: bool) -> Bus:
+    r = await rig(dut, image, strict)
+    port = specs.PHY_ADDRESS
+    phy = models.MdioPhy(r.bus, 0, 1, port, {0: 0x3100, 2: specs.PHY_ID[0], 3: specs.PHY_ID[1]})
+    phy.extended[(1, 8)] = 0x9C5A
+    r.device(phy.run())
+    await r.start(
+        mdio_frame(22, 1, port, 0, 0x1200) + mdio_frame(22, 2, port, 2) + mdio_frame(22, 2, port, 3)
+        + mdio_frame(45, 0, port, 1, 8) + mdio_frame(45, 3, port, 1)
+    )
+    await r.halted(200_000)
+    if strict:
+        assert phy.registers[0] == 0x1200
+        assert await r.received() == bytes.fromhex("2000 5c90 9c5a")
+        assert not r.bus.contention
+    return r.bus
+
+
+def tft_command(command: int, data: bytes = b"") -> bytes:
+    return bytes([1, command]) + (bytes([0x80 | len(data)]) + data if data else b"")
+
+
+async def run_st7735(dut, image: Path, strict: bool) -> Bus:
+    r = await rig(dut, image, strict)
+    panel = models.TftPanel(r.bus)
+    r.device(panel.run())
+    (left, right), (top, bottom) = specs.TFT_WINDOW
+    pixels = b"".join(color.to_bytes(2, "big") for color in specs.TFT_PIXELS)
+    await r.start(
+        tft_command(0x3A, b"\x05") + tft_command(0x36, b"\xc8") + tft_command(0x29)
+        + tft_command(0x2A, bytes([0, left, 0, right])) + tft_command(0x2B, bytes([0, top, 0, bottom]))
+        + tft_command(0x2C, pixels) + tft_command(0x00) + b"\0"
+    )
+    await r.halted(20_000)
+    if strict:
+        where = [(x, y) for y in range(top, bottom + 1) for x in range(left, right + 1)]
+        assert panel.pixels == dict(zip(where, specs.TFT_PIXELS))
+        assert panel.registers[0x3A] == [5] and panel.registers[0x36] == [0xC8]
+        assert panel.commands == [0x3A, 0x36, 0x29, 0x2A, 0x2B, 0x2C, 0x00]
+    return r.bus
+
+
+async def run_usb_power_delivery(dut, image: Path, strict: bool) -> Bus:
+    """The resistors on CC hold a quiet line below the receiver's threshold, so it reads 0."""
+    r = await rig(dut, image, strict, crc={0: CRC32}, pull=0xFE)
+    sink = models.PdReceiver(r.bus, 0)
+    r.device(sink.run())
+    messages = (specs.SOURCE_CAP, specs.PS_RDY)
+    await r.start(b"".join(bytes([len(m)]) + m for m in messages) + b"\0", mask=3)
+    await r.halted(120_000)
+    # sigrok closes a packet after 1 ms of silence.
+    await ClockCycles(dut.clk, 61_000)
+    if strict:
+        assert sink.messages == list(messages)
+        assert not int(dut.uio_oe.value) & 1, "the line must be let go"
+    return r.bus
+
+
 # Situations the recordings above do not show.
 
 
@@ -325,6 +390,33 @@ async def test_ps2_conversation(dut) -> None:
     await models.wait_us(1400)
     assert pc.received == [0x2A, 0xFA, 0xFE]
     assert await r.received() == b"\xed\xf4"
+
+
+@cocotb.test()
+async def test_mdio_nobody_home(dut) -> None:
+    """No PHY at the address: the pull-up answers with ones, and the next read still works."""
+    await reset_dut_hardened(dut)
+    r = await rig(dut, ROOT / "programs" / "mdio.hex", True)
+    phy = models.MdioPhy(r.bus, 0, 1, 1, {2: specs.PHY_ID[0]})
+    r.device(phy.run())
+    await r.start(mdio_frame(22, 2, 5, 2) + mdio_frame(22, 2, 1, 2))
+    await r.halted(200_000)
+    assert await r.received() == bytes.fromhex("ffff 2000")
+
+
+@cocotb.test()
+async def test_st7735_pause(dut) -> None:
+    """The host is silent for longer than the watchdog lasts. The program waits for it."""
+    await reset_dut_hardened(dut)
+    r = await rig(dut, ROOT / "programs" / "st7735.hex", True)
+    panel = models.TftPanel(r.bus)
+    r.device(panel.run())
+    await r.start(tft_command(0x11))
+    await ClockCycles(dut.clk, 70_000)
+    assert r.bus.level(0) == 1, "chip select must be high while waiting"
+    await burst_write(r.host, 0, tft_command(0x29) + b"\0")
+    await r.halted(5_000)
+    assert panel.commands == [0x11, 0x29]
 
 
 async def lane1_bytes(host: Host, count: int) -> bytes:
@@ -388,14 +480,22 @@ SCENARIOS: dict[str, Callable[..., Awaitable[Bus]]] = {
     "swd": run_swd,
     "ps2_keyboard": run_ps2_keyboard,
     "can": run_can,
+    "mdio": run_mdio,
+    "st7735": run_st7735,
+    "usb_power_delivery": run_usb_power_delivery,
 }
+
+
+async def record(dut, scenario: Callable[..., Awaitable[Bus]], name: str, planted: bool) -> None:
+    """Run a program, or its copy with a planted mistake, and save the pins for sigrok."""
+    folder = FAULTS if planted else ROOT / "programs"
+    await reset_dut_hardened(dut)
+    bus = await scenario(dut, folder / f"{name}.hex", not planted)
+    divider = next((s.divider for s in specs.SPECS if s.name == name), 1)
+    bus.save(TRACES / f"{name}{'.fault' if planted else ''}.bin", divider)
 
 
 @cocotb.test()
 @cocotb.parametrize(name=[cocotb.Param(s, name=s) for s in SCENARIOS], planted=[False] if GATES else [False, True])
 async def test_program(dut, name: str, planted: bool) -> None:
-    folder = FAULTS if planted else ROOT / "programs"
-    await reset_dut_hardened(dut)
-    bus = await SCENARIOS[name](dut, folder / f"{name}.hex", not planted)
-    divider = next((s.divider for s in specs.SPECS if s.name == name), 1)
-    bus.save(TRACES / f"{name}{'.fault' if planted else ''}.bin", divider)
+    await record(dut, SCENARIOS[name], name, planted)

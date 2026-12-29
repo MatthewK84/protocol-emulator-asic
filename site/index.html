@@ -50,8 +50,8 @@
 
     <section class="stats" aria-label="Main results">
       <a href="#guard"><strong>8 clocks</strong><span>from input pin to output pin while an order is being checked, the same for every edge</span></a>
-      <a href="#protocols"><strong id="count-read">14</strong><span>programs read back correctly by sigrok, a logic analyzer tool we did not write</span></a>
-      <a href="#tests"><strong id="count-planted">42</strong><span>mistakes planted on purpose, to see if the checks notice. They noticed all of them</span></a>
+      <a href="#protocols"><strong id="count-read">19</strong><span>programs read back correctly by sigrok, a logic analyzer tool we did not write</span></a>
+      <a href="#tests"><strong id="count-planted">47</strong><span>mistakes planted on purpose, to see if the checks notice. They noticed all of them</span></a>
       <a href="#proofs"><strong>10 of 10</strong><span>proofs hold for runs of any length, not only for the first few clocks</span></a>
     </section>
 
@@ -139,8 +139,10 @@
         </div>
         <div id="draw">
           <h3>Five more, picked by a public random number</h3>
-          <p>If we choose the protocols, we choose the easy ones. So a public random number picks five from a list of 35. We published the list and the rules before the number existed, and we will publish every result, failures included.</p>
-          <p><a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/random-draw.md">The rules and the list</a></p>
+          <p>If we choose the protocols, we choose the easy ones. So a public random number picked five from a list of 35. We published the list and the rules before the number existed.</p>
+          <p>It drew two <b>RFID tags</b>, <b>Ethernet PHY control</b>, a <b>color display</b>, and <b>USB Power Delivery</b>. All five work in simulation at their real speed, and the chip did not change. They are the last five rows of the table.</p>
+          <p>Three do half a job: the tag programs write but do not read, and the USB program sends but does not receive.</p>
+          <p><a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/random-draw.md">The rules, the list, and the results</a></p>
         </div>
       </div>
     </section>
@@ -153,7 +155,7 @@
           <thead><tr><th scope="col">What we break</th><th scope="col">What must notice</th><th scope="col">Caught</th></tr></thead>
           <tbody>
             <tr><th scope="row">One line of the chip</th><td>The matching proof</td><td>18 of 18</td></tr>
-            <tr><th scope="row">One line of a protocol program</th><td>sigrok</td><td id="count-sigrok">14 of 14</td></tr>
+            <tr><th scope="row">One line of a protocol program</th><td>sigrok</td><td id="count-sigrok">19 of 19</td></tr>
             <tr><th scope="row">The chip, but not its second version</th><td>The proof that both are the same</td><td>5 of 5</td></tr>
             <tr><th scope="row">The FPGA build: loose wires, a missing part, no program</th><td>Its own self-test</td><td>4 of 4</td></tr>
             <tr><th scope="row">One output bit for one clock</th><td>The clock-by-clock comparison</td><td>1 of 1</td></tr>
@@ -184,7 +186,7 @@
         </article>
         <article class="card">
           <h3>Three models, every clock</h3>
-          <p>This one is a test and not a proof. Verilog, Hardcaml, and Rust models ran 34 programs for 2,020,456 clocks and never differed. A fuzzer does the same with new random programs every night.</p>
+          <p>This one is a test and not a proof. Verilog, Hardcaml, and Rust models ran 39 programs for 2,653,288 clocks and never differed. A fuzzer does the same with new random programs every night.</p>
           <p class="small"><b>Not covered:</b> situations that no program or random run has reached.</p>
         </article>
       </div>

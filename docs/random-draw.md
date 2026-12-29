@@ -29,12 +29,40 @@ and the script were pushed before the number existed.
 ## Result
 
 Drawn December 29, 2026, at 20:01 UTC. drand round 6771446 gave
-`0974dd57224dd1a10196cf460c469f0333890d9cb78ebb931f1348f32b14ee5d`, which picks:
+`0974dd57224dd1a10196cf460c469f0333890d9cb78ebb931f1348f32b14ee5d`, which picks the five below. `python3 scripts/draw_protocols.py` repeats the draw.
 
-1. `t55xx`
-2. `mdio`
-3. `st7735`
-4. `em4305`
-5. `usb_power_delivery`
+All five run at their real speed. sigrok reads back every one, and refuses every copy with a
+planted mistake. No file in `src/` changed.
 
-`python3 scripts/draw_protocols.py` repeats the draw.
+| Drawn | What it is | Speed | Instructions | sigrok read | Planted mistake |
+| --- | --- | ---: | ---: | --- | --- |
+| [`t55xx`](../programs/t55xx.s) | Writes RFID tags | 125 kHz field | 44 | One write to the settings block | A 1 lasts 40 field periods, not 56 |
+| [`mdio`](../programs/mdio.s) | Controls Ethernet PHYs | 2.5 MHz | 66 | One write and three reads, clauses 22 and 45 | A write sends one byte less |
+| [`st7735`](../programs/st7735.s) | Drives a color display | 15 MHz | 28 | Seven commands and six pixels | Commands are marked as data |
+| [`em4305`](../programs/em4305.s) | Writes RFID tags of another maker | 125 kHz field | 48 | One write to the settings word | A 1 lasts 41 field periods, not 32 |
+| [`usb_power_delivery`](../programs/usb_power_delivery.s) | Offers voltages to a USB-C device | 300 kbit/s | 146 | A charger's offer of four voltages, then "power ready" | The CRC is not computed |
+
+Each program also talks to a device model written from the protocol's rules
+(`test/library/models.py`).
+
+### What they leave out
+
+- **No real tag, PHY, display, or charger** has seen these signals. They are simulated.
+- **The two RFID programs write and do not read.** sigrok's decoders cover the same half. A
+  tag's answer needs an analog receiver in front of a pin.
+- **USB Power Delivery only sends.** A real exchange needs an answer to every message, which
+  another program would have to receive and check.
+- **For `t55xx`, sigrok needed two settings.** It looks for pauses of more than 20 field
+  periods. The current tag (ATA5577C) allows 8 to 20 and suggests 10, so we told sigrok to
+  accept 8 or more.
+- **The two RFID tests run on the Verilog only,** not on the finished netlist. One write takes
+  up to two million clocks.
+
+### What the draw taught us
+
+- The RFID tags need a radio field. The chip makes the 125 kHz wave itself, one instruction per
+  edge, and writes data by pausing it.
+- USB Power Delivery needs an edge every 100 clocks while the code between edges changes all
+  the time: it looks up codes, computes a CRC, and fetches bytes. So lane 1 became a
+  metronome. It raises a trigger line every 100 clocks, and lane 0 waits for it before each
+  edge. All edges land exactly on time.

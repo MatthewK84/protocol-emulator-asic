@@ -25,6 +25,11 @@ and trigger primitives.
 | `ws2812.s` | WS2812 LED strip at 800 kbit/s |
 | `onewire.s` | 1-Wire controller: reset, write, read, CRC-8 check |
 | `can.s` | CAN 2.0A at 500 kbit/s: arbitration, bit stuffing, CRC-15, acknowledge |
+| `t55xx.s` | T55xx RFID tag writer; the chip makes the 125 kHz field ([picked by the draw](../docs/random-draw.md)) |
+| `em4305.s` | EM4305 RFID tag writer; the chip makes the 125 kHz field (picked by the draw) |
+| `mdio.s` | Ethernet PHY control at 2.5 MHz: reads and writes, clauses 22 and 45 (picked by the draw) |
+| `st7735.s` | ST7735 color display at 15 MHz (picked by the draw) |
+| `usb_power_delivery.s` | USB Power Delivery transmitter: 4b5b, CRC-32, biphase mark (picked by the draw) |
 | `frame_guard.s` | Forwards an order while the other lane checks it and can stop it ([frame guard](../docs/frame-guard.md)) |
 | `wire_frame.s` | Dual-lane binary wire-format TX/RX with SFD lock, CRC-8, and timestamps |
 | `wire_frame_tx.s` | Lane 0 wire-format transmitter used by `wire_frame.s` |
@@ -162,8 +167,15 @@ sends and gets back.
 | `ws2812.s` | 800 kbit/s | 15 | |
 | `onewire.s` | standard speed | 69 | Overdrive speed, search |
 | `can.s` | 500 kbit/s | 92 + 84 | 29-bit identifiers, remote frames, error frames, automatic retry |
+| `t55xx.s` | 125 kHz field | 44 | Read a tag; the host adds the opcode and address bits |
+| `em4305.s` | 125 kHz field | 48 | Read a tag; the host adds the parity bits |
+| `mdio.s` | 2.5 MHz | 66 | |
+| `st7735.s` | 15 MHz | 28 | Read from the display |
+| `usb_power_delivery.s` | 300 kbit/s | 143 + 3 | Receive, so it cannot see the answer to a message |
 
-How each one is checked (`test/test_library.py`):
+The last five were [picked by a public random number](../docs/random-draw.md).
+
+How each one is checked (`test/test_library.py`, and `test/test_rfid.py` for the two tag writers):
 
 1. It talks to a device model written from the protocol's own rules, which fails on wrong
    timing, parity, or CRC.
@@ -179,6 +191,11 @@ Wiring notes:
   a pull-up resistor to 3.3 V.
 - **CAN needs a transceiver** such as the SN65HVD230. Lane 0 `P0` and lane 1 `P1` both
   drive its TXD through an AND gate, and RXD goes to lane 0 `P1` and lane 1 `P0`.
+- **RFID needs a coil driver.** `P0` is a logic signal for a driver stage and a coil tuned to
+  125 kHz. Never connect the coil to the pin.
+- **USB-C needs a line driver on CC.** The signal there swings 1.1 V with slow edges. A 3.3 V pin
+  is too strong and too fast for it.
+- **MDIO** needs a pull-up of about 1.5 kΩ. Check that the PHY uses 3.3 V.
 
 sigrok also reads back `uart_tx.s`, `spi_mode0.s` to `spi_mode3.s`, `usb_ls.s`, and `jtag_idcode.s`,
 and refuses a copy of each with one planted mistake. It has no 10 Mbps Ethernet decoder.

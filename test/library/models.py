@@ -7,9 +7,10 @@ Every model keeps real time in microseconds and raises on a timing it would not 
 
 from __future__ import annotations
 
+import zlib
 from itertools import pairwise
 
-from cocotb.triggers import Timer
+from cocotb.triggers import SimTimeoutError, Timer, with_timeout
 from cocotb.utils import get_sim_time
 
 from library.bus import CLOCK_NS, Bus
@@ -527,3 +528,358 @@ class CanNode:
         self.bus.drive("node", self.pin, None)
         self.sending = False
         return won
+
+
+def msb_bits(value: int, count: int) -> list[int]:
+    return [value >> i & 1 for i in reversed(range(count))]
+
+
+def lsb_bits(value: int, count: int) -> list[int]:
+    return [value >> i & 1 for i in range(count)]
+
+
+def number_of(bits: list[int]) -> int:
+    """The first bit is the highest."""
+    return int("".join(map(str, bits)), 2)
+
+
+class FieldTag:
+    """What every 125 kHz tag sees: runs of field periods and the pauses between them."""
+
+    PERIOD_US = 8.0
+
+    def __init__(self, bus: Bus, pin: int) -> None:
+        self.bus, self.pin = bus, pin
+
+    async def bursts(self):
+        """Yield (field periods, pause in periods) for each pause."""
+        await self.bus.edge(self.pin, 1)
+        last, count = now_us(), 0
+        while True:
+            await self.bus.edge(self.pin, 1)
+            length = (now_us() - last) / self.PERIOD_US
+            last = now_us()
+            count += 1
+            if length < 1.5:
+                assert abs(length - 1) < 0.01, f"field period {length * self.PERIOD_US:.3f} us"
+                yield count, 0.0
+                continue
+            yield count, length - 1
+            count = 0
+
+
+class T55xxTag(FieldTag):
+    """ATA5577C, fixed bit length protocol, standard write. Limits from its Table 4-5."""
+
+    PROGRAM_PERIODS = 700
+
+    def __init__(self, bus: Bus, pin: int) -> None:
+        super().__init__(bus, pin)
+        self.blocks: dict[int, int] = {}
+        self.locked: set[int] = set()
+
+    async def run(self) -> None:
+        bits: list[int] | None = None
+        write: tuple[int, int, int] | None = None
+        async for field, pause in self.bursts():
+            if pause == 0:
+                if field == 65 and bits is not None:
+                    write, bits = self._command(bits), None
+                if field == self.PROGRAM_PERIODS and write is not None:
+                    self._program(*write)
+                    write = None
+                continue
+            assert write is None, "a gap while the tag was programming"
+            if bits is None:
+                assert field >= 375, "the tag was not awake yet"
+                assert 8 <= pause <= 50, f"start gap {pause:.1f}"
+                bits = []
+                continue
+            assert 8 <= pause <= 20, f"write gap {pause:.1f}"
+            assert 16 <= field <= 32 or 48 <= field <= 64, f"{field} periods between gaps"
+            bits.append(1 if field >= 48 else 0)
+
+    @staticmethod
+    def _command(bits: list[int]) -> tuple[int, int, int]:
+        assert len(bits) == 38 and bits[:2] == [1, 0], bits
+        return number_of(bits[35:]), number_of(bits[3:35]), bits[2]
+
+    def _program(self, address: int, data: int, lock: int) -> None:
+        assert address not in self.locked, f"block {address} is locked"
+        self.blocks[address] = data
+        if lock:
+            self.locked.add(address)
+
+
+def t55xx_write(address: int, data: int, lock: int = 0) -> list[int]:
+    """Opcode 10 (page 0), lock bit, data, block address."""
+    return [1, 0, lock] + msb_bits(data, 32) + msb_bits(address, 3)
+
+
+class Em4305Tag(FieldTag):
+    """EM4305, Write Word. The tag modulates for 16 periods after a wait of 16.
+
+    A pause before the end of those 32 periods is a 0, and the tag starts over when the
+    field returns. No pause is a 1.
+    """
+
+    PROGRAM_PERIODS = 1353      # power check 1.48 ms and EEPROM write 9.34 ms
+
+    def __init__(self, bus: Bus, pin: int) -> None:
+        super().__init__(bus, pin)
+        self.words: dict[int, int] = {}
+
+    async def run(self) -> None:
+        bits: list[int] | None = None
+        write: tuple[int, int] | None = None
+        async for field, pause in self.bursts():
+            if pause == 0:
+                if write is None and bits is not None and len(bits) == 57:
+                    write, bits = self._command(bits), None
+                if write is not None and field == self.PROGRAM_PERIODS:
+                    self.words[write[0]] = write[1]
+                    write = None
+                continue
+            assert write is None, "a field stop while the tag was programming"
+            if bits is None:
+                assert pause >= 18, f"first field stop {pause:.1f}"
+                bits = []
+                continue
+            assert 14 <= pause <= 23.5, f"field stop {pause:.1f}"
+            ones, rest = divmod(field, 32)
+            assert 16 <= rest < 32, f"field stop {rest} periods into a bit"
+            bits += [1] * ones + [0]
+
+    @staticmethod
+    def _command(bits: list[int]) -> tuple[int, int]:
+        assert bits[:5] == [0, 0, 1, 0, 1], f"not a Write Word: {bits[:5]}"
+        address, rows, columns = bits[5:12], bits[12:48], bits[48:57]
+        assert sum(address) % 2 == 0 and address[4:6] == [0, 0], address
+        data: list[int] = []
+        for start in range(0, 36, 9):
+            row = rows[start:start + 9]
+            assert sum(row) % 2 == 0, f"row parity {row}"
+            data += row[:8]
+        want = [sum(data[i::8]) % 2 for i in range(8)] + [0]
+        assert columns == want, f"column parity {columns}, not {want}"
+        return number_of(address[3::-1]), number_of(data[::-1])
+
+
+def em4305_write(address: int, data: int) -> list[int]:
+    """A 0, the Write Word code, the address, and the data, with every parity bit."""
+    where = lsb_bits(address, 4) + [0, 0]
+    rows = [lsb_bits(data >> shift & 0xFF, 8) for shift in (0, 8, 16, 24)]
+    body = [bit for row in rows for bit in [*row, sum(row) % 2]]
+    columns = [sum(column) % 2 for column in zip(*rows)]
+    return [0, 0, 1, 0, 1, *where, sum(where) % 2, *body, *columns, 0]
+
+
+class MdioPhy:
+    """An Ethernet PHY: clause 22 registers at one address, and clause 45 at one port."""
+
+    def __init__(self, bus: Bus, mdc: int, mdio: int, address: int, registers: dict[int, int]) -> None:
+        self.bus, self.mdc, self.mdio = bus, mdc, mdio
+        self.address = address
+        self.registers = registers
+        self.extended: dict[tuple[int, int], int] = {}
+        self.pointer = 0
+        self.last_rise = 0.0
+
+    async def _bit(self) -> int:
+        """Sample on the rising clock edge. The data must be 10 ns early."""
+        before = now_us()
+        level = self.bus.level(self.mdio)
+        clock_was_low = not self.bus.level(self.mdc)
+        while True:
+            await self.bus.changed.wait()
+            if self.bus.level(self.mdio) != level:
+                level, before = self.bus.level(self.mdio), now_us()
+            if self.bus.level(self.mdc) and clock_was_low:
+                break
+            clock_was_low = not self.bus.level(self.mdc)
+        assert now_us() - self.last_rise >= 0.399, f"MDC period {now_us() - self.last_rise:.3f} us"
+        assert now_us() - before >= 0.010, "MDIO moved too close to the clock edge"
+        self.last_rise = now_us()
+        return level
+
+    async def _drive(self, bit: int | None) -> None:
+        """300 ns after the last rising edge, the slowest a PHY may be."""
+        await wait_us(self.last_rise + 0.300 - now_us())
+        self.bus.drive("phy", self.mdio, bit)
+
+    async def _take(self, count: int) -> int:
+        return number_of([await self._bit() for _ in range(count)])
+
+    async def run(self) -> None:
+        while True:
+            ones = 0
+            while await self._bit():
+                ones += 1
+            assert ones >= 32, f"a preamble of {ones} bits"
+            await self._frame()
+
+    async def _frame(self) -> None:
+        clause22 = await self._bit()
+        code, port, where = await self._take(2), await self._take(5), await self._take(5)
+        if clause22:
+            await self._clause22(code, port, where)
+        else:
+            await self._clause45(code, port, where)
+
+    async def _clause22(self, code: int, port: int, where: int) -> None:
+        assert code in (1, 2), f"operation {code}"
+        if code == 2:
+            await self._answer(self.registers[where] if port == self.address else None)
+            return
+        value = await self._written()
+        if port == self.address:
+            self.registers[where] = value
+
+    async def _clause45(self, code: int, port: int, device: int) -> None:
+        mine = port == self.address
+        if code >= 2:
+            await self._answer(self.extended[(device, self.pointer)] if mine else None)
+            return
+        value = await self._written()
+        if not mine:
+            return
+        if code == 0:
+            self.pointer = value
+        else:
+            self.extended[(device, self.pointer)] = value
+
+    async def _written(self) -> int:
+        assert await self._take(2) == 2, "turnaround of a write must be 10"
+        return await self._take(16)
+
+    async def _answer(self, value: int | None) -> None:
+        await self._bit()
+        for bit in [0, *msb_bits(value, 16)] if value is not None else [None] * 17:
+            await self._drive(bit)
+            await self._bit()
+        await self._drive(None)
+
+
+class TftPanel:
+    """ST7735, 128 x 160 pixels, 16 bits each. Serial timing from its datasheet."""
+
+    CLOCK_US, HALF_US, SETUP_US = 0.066, 0.015, 0.010
+
+    def __init__(self, bus: Bus) -> None:
+        self.bus = bus
+        self.pixels: dict[tuple[int, int], int] = {}
+        self.columns, self.rows = (0, 127), (0, 159)
+        self.command = 0
+        self.arguments: list[int] = []
+        self.commands: list[int] = []
+        self.registers: dict[int, list[int]] = {}
+
+    async def run(self) -> None:
+        """P0 = CS_N, P1 = SCK, P2 = MOSI, P3 = D/C."""
+        bits: list[int] = []
+        rise = fall = moved = 0.0
+        before = self.bus.levels
+        while True:
+            await self.bus.changed.wait()
+            now, after = now_us(), self.bus.levels
+            changed, before = before ^ after, after
+            if changed & 0b0100:
+                moved = now
+            if changed & 1:
+                assert not bits, "chip select moved inside a byte"
+            if after & 1 or not changed & 2:
+                continue
+            if not after & 2:
+                assert now - rise >= self.HALF_US, "SCK high is too short"
+                fall = now
+                continue
+            assert now - rise >= self.CLOCK_US and now - fall >= self.HALF_US, "SCK is too fast"
+            assert now - moved >= self.SETUP_US, "MOSI moved too close to the clock edge"
+            rise = now
+            bits.append(after >> 2 & 1)
+            if len(bits) == 8:
+                self._byte(number_of(bits), after >> 3 & 1)
+                bits = []
+
+    def _byte(self, value: int, is_data: int) -> None:
+        if not is_data:
+            self.command, self.arguments = value, []
+            self.commands.append(value)
+            return
+        self.arguments.append(value)
+        self.registers[self.command] = self.arguments
+        if self.command == 0x2C and len(self.arguments) % 2 == 0:
+            self._pixel(len(self.arguments) // 2 - 1, self.arguments[-2] << 8 | value)
+        elif self.command in (0x2A, 0x2B) and len(self.arguments) == 4:
+            first, last = (int.from_bytes(self.arguments[i:i + 2], "big") for i in (0, 2))
+            assert first <= last, (first, last)
+            if self.command == 0x2A:
+                self.columns = (first, last)
+            else:
+                self.rows = (first, last)
+
+    def _pixel(self, index: int, color: int) -> None:
+        width = self.columns[1] - self.columns[0] + 1
+        height = self.rows[1] - self.rows[0] + 1
+        row, column = divmod(index % (width * height), width)
+        self.pixels[(self.columns[0] + column, self.rows[0] + row)] = color
+
+
+class PdReceiver:
+    """USB Power Delivery receiver: biphase mark, 4b5b, SOP, CRC-32, and line release."""
+
+    BIT_US = 1 / 0.3
+    SYMBOLS = (
+        0b11110, 0b01001, 0b10100, 0b10101, 0b01010, 0b01011, 0b01110, 0b01111,
+        0b10010, 0b10011, 0b10110, 0b10111, 0b11010, 0b11011, 0b11100, 0b11101,
+    )
+    SYNC_1, SYNC_2, END = 0b11000, 0b10001, 0b01101
+
+    def __init__(self, bus: Bus, pin: int) -> None:
+        self.bus, self.pin = bus, pin
+        self.messages: list[bytes] = []
+
+    async def run(self) -> None:
+        while True:
+            await self.bus.edge(self.pin, 1)
+            self._packet(self._bits(await self._intervals()))
+
+    async def _intervals(self) -> list[float]:
+        """Time between edges, until the line rests low for two bits."""
+        found: list[float] = []
+        while True:
+            start = now_us()
+            try:
+                await with_timeout(self.bus.changed.wait(), round(2 * self.BIT_US * 1000), "ns")
+            except SimTimeoutError:
+                assert self.bus.level(self.pin) == 0, "the line must end low"
+                return found
+            found.append(now_us() - start)
+
+    def _bits(self, intervals: list[float]) -> list[int]:
+        """One long interval is a 0, two short ones are a 1. 300 kbit/s within 10 %."""
+        bits: list[int] = []
+        half = False
+        for length in intervals:
+            short = length < 0.75 * self.BIT_US
+            want = self.BIT_US / 2 if short else self.BIT_US
+            assert abs(length - want) < 0.1 * want, f"interval {length:.3f} us"
+            assert short or not half, "half a 1"
+            if not short:
+                bits.append(0)
+            elif half:
+                bits.append(1)
+            half = short and not half
+        return bits
+
+    def _packet(self, bits: list[int]) -> None:
+        assert bits[:64] == [0, 1] * 32, "preamble"
+        symbols = [sum(b << i for i, b in enumerate(bits[n:n + 5])) for n in range(64, len(bits) - 4, 5)]
+        assert symbols[:4] == [self.SYNC_1] * 3 + [self.SYNC_2], symbols[:4]
+        end = symbols.index(self.END)
+        nibbles = [self.SYMBOLS.index(code) for code in symbols[4:end]]
+        data = bytes(low | high << 4 for low, high in zip(nibbles[::2], nibbles[1::2]))
+        body, check = data[:-4], int.from_bytes(data[-4:], "little")
+        assert check == zlib.crc32(body), f"CRC {check:08x}"
+        assert len(body) == 2 + 4 * (body[1] >> 4 & 7), "length does not match the header"
+        self.messages.append(body)
