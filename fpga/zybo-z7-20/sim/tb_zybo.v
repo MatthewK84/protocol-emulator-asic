@@ -83,6 +83,7 @@ module tb_zybo;
   wire [3:0] led;
   wire r, g, b;
   integer cut = 0;
+  integer laps = 0;  // above 0: SW1 is up, and the run ends after this many passes
   reg fit1 = 1'b1, fit2 = 1'b1;
   pulldown pd [7:0] (je);
   tranif1 j1 (je[0], je[4], fit1);
@@ -94,7 +95,7 @@ module tb_zybo;
   ssm2603_i2c codec (.present(fit3), .scl(scl), .sda(sda));
 
   zybo_top dut (
-      .sysclk(sysclk), .btn(1'b0), .sw(2'b00), .led(led),
+      .sysclk(sysclk), .btn(1'b0), .sw({laps > 0, 1'b0}), .led(led),
       .led6_r(r), .led6_g(g), .led6_b(b), .eth_rst_b(phy_on), .je(je),
       .jb_sck(1'b0), .jb_cs_n(1'b1), .jb_mosi(1'b0), .jb_miso(),
       .jb_run(1'b0), .jb_step(1'b0), .jb_ext_trig(1'b0), .jb_ready(),
@@ -103,6 +104,7 @@ module tb_zybo;
 
   // Skip the board's 1 ms power-on hold.
   initial begin
+    if (!$value$plusargs("laps=%d", laps)) laps = 0;
     if ($value$plusargs("cut=%d", cut)) begin
       fit1 = cut != 1;
       fit2 = cut != 2;
@@ -117,8 +119,8 @@ module tb_zybo;
       $display("CONTENTION test=%0d je=%b oe=%b", dut.st_test, je, dut.uio_oe);
       $finish;
     end
-    if (g) begin
-      $display("SELFTEST PASS tests=%0d time_us=%0d", dut.st_test, $time / 1000);
+    if (g && dut.st_passes >= laps) begin
+      $display("SELFTEST PASS tests=%0d passes=%0d time_us=%0d", dut.st_test, dut.st_passes, $time / 1000);
       $finish;
     end
     if (r) begin
