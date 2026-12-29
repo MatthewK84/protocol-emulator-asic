@@ -161,7 +161,7 @@ cover.
 | Clock | 60 MHz, with 2.7 of 16.7 ns to spare in the slowest corner |
 | Area in use | 37.9 %; half of that is memory |
 | Precheck | Passed |
-| Tests on the finished netlist | 38 of 38 |
+| Tests on the finished netlist | 73 of 73 |
 
 Two results took the most work.
 

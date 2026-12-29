@@ -40,7 +40,7 @@ CI runs all of these on every push, except where noted.
 | Check | Command | Result |
 | --- | --- | --- |
 | cocotb on RTL | `cd test && make` | 103 of 103 pass |
-| cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
+| cocotb on the netlist | `gds` workflow, `gl_test` job ([job 162817173343](https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52606173799/job/162817173343)) | `TESTS=77 PASS=73 FAIL=0 SKIP=4`. The four are too long for this run: three with random orders and one that only records |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 10 of 10 proved, unbounded; 18 of 18 mutants caught |
 | Protocol library | `cd test && make COCOTB_TEST_MODULES=test_library,test_rfid` | Every program talks to a device model. The two RFID programs run on RTL only |
