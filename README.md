@@ -76,7 +76,7 @@ device yet. [Program notes](programs/README.md) lists what each one leaves out.
 | Tests on the finished netlist | 38 of 38 pass |
 | Formal properties | 10 of 10 proved for runs of any length; 18 of 18 planted bugs caught |
 | Hardcaml model | Proved equivalent to the RTL, from each module up to the whole core |
-| Rust and Hardcaml models | Match the RTL on every clock of all 26 programs and in random fuzzing |
+| Rust and Hardcaml models | Match the RTL on every clock of all 33 programs and in random fuzzing |
 
 The build also leaves warnings that do not block it: slew and load limits on SRAM pins, and
 159 Magic overlaps from the SRAM abstract.

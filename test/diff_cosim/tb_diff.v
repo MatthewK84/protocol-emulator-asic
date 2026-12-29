@@ -313,6 +313,18 @@ module tb_diff;
       end else if (stim == 7) begin
         // Every pin reads back what it drives.
         uio_in = g_uio & g_oe;
+      end else if (stim == 9) begin
+        // Pull-ups on every pin: a pin reads its own level, or 1 when released.
+        uio_in = g_uio | ~g_oe;
+      end else if (stim == 10) begin
+        // CAN: every transmitter can pull the bus low, and both receivers see it.
+        uio_in = g_uio | ~g_oe;
+        uio_in[1] = uio_in[0] & uio_in[5];
+        uio_in[4] = uio_in[1];
+      end else if (stim == 11) begin
+        // SPI host: chip select high for a while, then a 3.75 MHz clock and changing data.
+        uio_in = {4'd0, wire_t[11:9] == 3'd0, 1'b0, wire_t[7], wire_t[3]};
+        wire_t = wire_t + 1;
       end else if (stim == 8 && ui_in[3]) begin
         uio_in = {7'd0, (wire_t < 48 * (wirelen + 8)) && wire_level(wire_t)};
         wire_t = wire_t + 1;
@@ -398,6 +410,7 @@ module tb_diff;
     if (stim == 1) uio_in = 8'h02;
     if (stim == 3) uio_in = 8'h03;
     if (stim == 5) uio_in = 8'h01;
+    if (stim >= 9) uio_in = 8'hFF;
     set_ui_bit(3, 0);
     settle(8);
     // Back-door zero fill, then load every non-zero word through the host port.

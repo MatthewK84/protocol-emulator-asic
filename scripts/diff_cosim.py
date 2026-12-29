@@ -55,6 +55,13 @@ CFG = {
         "mask": 1, "tx0": -1, "run": 78500, "stim": 8, "crc32": 2,
         "bufctl": 4, "wirelen": 1600, "rxlen": 24,
     },
+    "ws2812": {"mask": 1, "tx0": -1, "tx": "20ff0a", "run": 24000, "stim": 0},
+    "onewire": {"mask": 1, "tx0": -1, "tx": "014133", "run": 110000, "stim": 9, "crc8": 1},
+    "i2c_regs": {"mask": 1, "tx0": -1, "tx": "02a01000", "run": 9000, "stim": 9},
+    "spi_target": {"mask": 1, "tx0": -1, "run": 12000, "stim": 11},
+    "swd": {"mask": 1, "tx0": -1, "tx": "03ff9ee7a50000", "run": 12000, "stim": 9, "crc8": 1},
+    "ps2_keyboard": {"mask": 1, "tx0": -1, "tx": "1c", "run": 90000, "stim": 9, "crc8": 1},
+    "can": {"mask": 3, "tx0": -1, "tx": "1324607f", "run": 12000, "stim": 10, "crc8": 1},
     "wire_frame": {"mask": 3, "tx0": -1, "run": 25000, "stim": 4, "crc8": 1},
     "wire_frame_tx": {"mask": 1, "tx0": -1, "run": 9000, "stim": 0, "crc8": 1},
 }

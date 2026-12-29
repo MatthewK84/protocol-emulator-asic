@@ -171,6 +171,13 @@ PROGRAM_PURPOSE = {
     "eth_10baset_rx.s": "10BASE-T frame check and length at 10 Mbps, receive only",
     "eth_rx_10m.s": "10BASE-T receiver at 10 Mbps, keeps every byte in the packet buffer",
     "eth_tx_10m.s": "10BASE-T transmitter at 10 Mbps, fed by the packet buffer",
+    "ws2812.s": "WS2812 LED strip at 800 kbit/s",
+    "onewire.s": "1-Wire controller: reset, write, read, CRC-8 check",
+    "i2c_regs.s": "I2C controller at 400 kHz: register reads, repeated START, clock stretching",
+    "spi_target.s": "SPI target that answers like a serial flash, modes 0 and 3",
+    "swd.s": "SWD debug probe: line reset, register reads and writes, parity",
+    "ps2_keyboard.s": "PS/2 keyboard, both directions",
+    "can.s": "CAN 2.0A at 500 kbit/s: arbitration, bit stuffing, CRC-15, acknowledge",
 }
 
 PIN_GROUPS = {

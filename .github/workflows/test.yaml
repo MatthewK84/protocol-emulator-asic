@@ -35,6 +35,11 @@ jobs:
           make
           python -m cocotb_tools.check_results results.xml
 
+      - name: sigrok reads the recorded pins back
+        run: |
+          sudo apt-get install -y sigrok-cli
+          python scripts/sigrok_check.py --json test/output/sigrok.json
+
       - name: Demo-board loader on MicroPython
         run: |
           sudo apt-get install -y micropython
@@ -139,6 +144,11 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+
+      - name: Library programs and their planted mistakes are current
+        run: |
+          cargo build --release --manifest-path toolchain/Cargo.toml
+          python3 scripts/plant_faults.py --check
 
   power_of_ten:
     runs-on: ubuntu-26.04
