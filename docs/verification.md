@@ -43,6 +43,10 @@ CI runs all of these on every push, except where noted.
 | cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 10 of 10 proved, unbounded; 18 of 18 mutants caught |
+| Protocol library | `cd test && make COCOTB_TEST_MODULES=test_library` | Every program talks to a device model |
+| sigrok | `python3 scripts/sigrok_check.py` | 14 of 14 read back; 14 of 14 planted mistakes refused |
+| Frame guard | `cd test && make COCOTB_TEST_MODULES=test_frame_guard` | All limits, 240 random orders, 8 clocks for every edge |
+| Website | `python3 scripts/check_pages_layout.py` | Every control used at five screen sizes |
 | Differential co-simulation | `python3 scripts/diff_cosim.py` | 34 programs, 2020456 cycles, no mismatch |
 | Fuzzing | `python3 scripts/fuzz.py --seed 1 --cases 400` | No mismatch, 106 of 106 coverage bins; new seed every night |
 | Hardcaml equivalence | `python3 formal/equiv/run_equiv.py` | 12 of 12 modules proved; 5 of 5 mutants caught |
@@ -116,7 +120,7 @@ bytes from one lane to the other at 10 Mbps, with the host at its SPI limit.
 | `lane` | prove (unbounded) | 3 | PASS |
 | `latmon` | prove (unbounded) | 3 | PASS |
 | `leaf` | prove (unbounded) | 3 | PASS |
-| `pktbuf` | prove (unbounded) | 2 | PASS |
+| `pktbuf` | prove (unbounded) | 3 | PASS |
 | `top` | prove (unbounded) | 4 | PASS |
 | `watchdog` | prove (unbounded) | 2 | PASS |
 
@@ -146,7 +150,8 @@ Every `programs/*.s` image is loaded through the host loader:
 `uart_tx`, `uart_rx`, `spi_mode0`..`spi_mode3`, `i2c_write`, `i2c_400k_note`,
 `crc_frame`, `cross_trigger`, `cutthru_fwd`, `cutthru_loop`, `cutthru_rx`,
 `crc_stream`, `usb_ls`, `jtag_idcode`, `eth_10baset`, `eth_10baset_rx`,
-`eth_tx_10m`, `eth_rx_10m`, `cutthru_tx`, `cutthru_xt`, `wire_frame`, and `wire_frame_tx`.
+`eth_tx_10m`, `eth_rx_10m`, `cutthru_tx`, `cutthru_xt`, `wire_frame`, `wire_frame_tx`,
+and the rest of the folder, 34 in all.
 
 ```sh
 eval $(opam env)

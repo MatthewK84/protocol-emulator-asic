@@ -224,11 +224,11 @@
 
     <section id="run">
       <h2>Run it yourself</h2>
-      <p class="prose">You need Python, Icarus Verilog, and sigrok-cli. The first two commands take a few minutes.</p>
+      <p class="prose">You need Python, Icarus Verilog, and sigrok-cli. </p>
       <pre data-copy><code>git clone https://github.com/MatthewK84/protocol-emulator-asic
 cd protocol-emulator-asic
 pip install -r test/requirements.txt
-make -C test                      # every test on the chip's pins
+(cd test &amp;&amp; make)                 # every test on the chip's pins
 python3 scripts/sigrok_check.py   # sigrok reads the recordings</code></pre>
       <p class="prose">With Yosys, SymbiYosys, and z3 you can also run the proofs and their planted bugs:</p>
       <pre data-copy><code>python3 formal/run_formal.py</code></pre>
@@ -237,8 +237,8 @@ python3 scripts/sigrok_check.py   # sigrok reads the recordings</code></pre>
     <section id="more">
       <h2>Read more</h2>
       <div class="cards three">
+        <a class="card" href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/writeup.md"><h3>The write-up</h3><p>The idea, the choices, the results, and what we learned</p></a>
         <a class="card" href="datasheet/"><h3>Datasheet</h3><p>Pins, instructions, host commands, and every program</p></a>
-        <a class="card" href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/architecture.md"><h3>Architecture</h3><p>How it is built, and the decisions behind it</p></a>
         <a class="card" href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/verification.md"><h3>Verification</h3><p>Every check, its command, and its result</p></a>
       </div>
     </section>

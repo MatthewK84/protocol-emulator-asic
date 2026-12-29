@@ -1250,7 +1250,17 @@
     },
     {
       "id": "#13 #14 #15",
-      "title": "USB low speed, Ethernet and JTAG programs. 10 Mbps Ethernet is receive only. SWD is not implemented.",
+      "title": "USB low speed, 10 Mbps Ethernet both ways, JTAG, and SWD programs",
+      "status": "DONE"
+    },
+    {
+      "id": "Library",
+      "title": "I2C registers, SPI target, CAN, 1-Wire, PS/2, and WS2812 programs, judged by sigrok",
+      "status": "DONE"
+    },
+    {
+      "id": "Frame guard",
+      "title": "An order is checked while it passes through, 8 clocks from pin to pin",
       "status": "DONE"
     },
     {

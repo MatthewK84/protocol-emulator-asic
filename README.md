@@ -13,6 +13,13 @@ This chip emulates serial protocols in software. It has two small processors, ca
 lanes. Each one drives four pins, runs one 16-bit instruction per clock, and keeps its
 timing exact to the clock. To support another protocol, you load another program.
 
+**Judges: start here.**
+
+1. [The write-up](docs/writeup.md): the idea, the results, and what is missing.
+2. [The website](https://matthewk84.github.io/protocol-emulator-asic/): play the recordings and
+   watch the chip stop a bad order.
+3. [Run it in five minutes](docs/writeup.md#run-it-in-five-minutes).
+
 It is an entry for the
 [Jane Street Protocol Emulator ASIC Competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/),
 built for Tiny Tapeout shuttle `ttihp27a` on IHP's 130 nm CMOS5L process. It takes 8x4 tiles
@@ -60,9 +67,23 @@ the wire.
 | USB | 1.5 Mbps | Low speed, packets both ways, needs an outside transceiver |
 | JTAG | 1.71 MHz | Probe on one lane, target on the other |
 | Ethernet | 10 Mbps | Sends and receives whole frames up to 1,514 bytes, needs outside parts |
+| I2C registers | 400 kHz | Writes, reads, repeated START, clock stretching |
+| SPI target | up to 2 MHz | Answers like a flash memory |
+| SWD | about 2 MHz | Debug probe |
+| CAN 2.0A | 500 kbit/s | Sends and receives, gives way on arbitration, needs an outside transceiver |
+| 1-Wire | standard speed | Controller |
+| PS/2 | 12.5 kHz | Keyboard |
+| WS2812 | 800 kbit/s | LED strip |
 
-These run in simulation, on the RTL and on the finished netlist. None has talked to a real
-device yet. [Program notes](programs/README.md) lists what each one leaves out.
+[sigrok](https://sigrok.org), a logic analyzer tool that we did not write, reads back all of
+them except Ethernet, for which it has no decoder. None has talked to a real device yet.
+[Program notes](programs/README.md) lists what each one leaves out.
+
+### It can check a message while it passes through
+
+One lane forwards a trading order, and the other checks its quantity, price, and CRC at the
+same time. A bad order is cut off before it counts. A good one is delayed by 8 clocks, 133 ns,
+instead of its whole length. [How the frame guard works](docs/frame-guard.md)
 
 ## Results
 
@@ -117,6 +138,7 @@ The submission is due **January 18, 2027, 11:59 pm AoE**.
 
 | Read this | To learn |
 | --- | --- |
+| [Write-up](docs/writeup.md) | The whole project in ten minutes |
 | [Datasheet](docs/info.md) | What the chip does and how to use it |
 | [Architecture and ISA](docs/architecture.md) | How it is built, every instruction, the host commands |
 | [Framing latency](docs/framing-latency.md) | The clock count of each pin path |

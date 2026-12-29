@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Turn the recorded pins into site/data/evidence.json for the website.
 
-Run it after `make -C test`. The website shows these recordings, not drawings of them.
+Run it after `cd test && make`. The website shows these recordings, not drawings of them.
 `--check` fails if the committed file is not what the current recordings give.
 """
 
