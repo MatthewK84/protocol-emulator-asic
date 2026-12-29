@@ -215,7 +215,7 @@
       <h2>What is not done yet</h2>
       <ol class="open-list">
         <li><b>It has not run on hardware.</b> The build for a Zybo Z7-20 board is ready and simulated. It tests the pins with wires and reads a real audio chip over I2C.</li>
-        <li><b>No program has talked to a real device,</b> apart from that planned test. The device models are ours, which is why sigrok is the judge.</li>
+        <li><b>No program has talked to a real device.</b> The audio chip on that board will be the first. The device models are ours, which is why sigrok is the judge.</li>
         <li><b>The frame guard uses our own order format.</b> 10 Mbps Ethernet does not fit: copying its line code takes 5 of the 6 clocks in each bit, and no time is left for the check.</li>
         <li><b>Some signals into the memories are slower than their limit.</b> The build reports 26 of them in the slowest corner. All are on pins of the memory blocks, and the timing still passes.</li>
         <li><b>Some protocols need outside parts:</b> pull-up resistors for I2C, a transceiver for CAN and USB, and a transformer for Ethernet. The adapter board is a parts list, not a built board.</li>
