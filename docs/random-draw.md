@@ -28,4 +28,13 @@ and the script were pushed before the number existed.
 
 ## Result
 
-Not drawn yet.
+Drawn December 29, 2026, at 20:01 UTC. drand round 6771446 gave
+`0974dd57224dd1a10196cf460c469f0333890d9cb78ebb931f1348f32b14ee5d`, which picks:
+
+1. `t55xx`
+2. `mdio`
+3. `st7735`
+4. `em4305`
+5. `usb_power_delivery`
+
+`python3 scripts/draw_protocols.py` repeats the draw.
