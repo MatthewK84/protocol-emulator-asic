@@ -43,7 +43,7 @@ CI runs all of these on every push, except where noted.
 | cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 10 of 10 proved, unbounded; 18 of 18 mutants caught |
-| Differential co-simulation | `python3 scripts/diff_cosim.py` | 34 programs, 2018088 cycles, no mismatch |
+| Differential co-simulation | `python3 scripts/diff_cosim.py` | 34 programs, 2020456 cycles, no mismatch |
 | Fuzzing | `python3 scripts/fuzz.py --seed 1 --cases 400` | No mismatch, 106 of 106 coverage bins; new seed every night |
 | Hardcaml equivalence | `python3 formal/equiv/run_equiv.py` | 12 of 12 modules proved; 5 of 5 mutants caught |
 | Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | 51 tests pass, no warnings |
@@ -164,7 +164,7 @@ Captured fault-injection trace:
 MISMATCH cycle=41 signal=uo_out expected=0xe actual=0xf instr=0x0000 program=crc_frame seed=1
 ```
 
-A local run of all 34 programs compared 2018088 cycles with 100% pin and
+A local run of all 34 programs compared 2020456 cycles with 100% pin and
 architectural agreement between `src/`, Hardcaml, and the Rust model.
 
 The Rust model is checked on every program and every clock. The testbench writes

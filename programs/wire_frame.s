@@ -1,8 +1,8 @@
 ; Dual-lane wire-format demo. Lane 0 TX at PC 0, lane 1 RX parser at PC 128.
 ; Host CRC width must be 8 on both lanes. See docs/wire-format.md.
 .org 0
-    oe p0, 1
     set p0, 1
+    oe p0, 1
     delay 16
 
     ; (a) valid target: type 0xA1, len 0, CRC 0xC1

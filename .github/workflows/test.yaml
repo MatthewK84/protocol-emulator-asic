@@ -39,6 +39,7 @@ jobs:
         run: |
           sudo apt-get install -y sigrok-cli
           python scripts/sigrok_check.py --json test/output/sigrok.json
+          python scripts/export_evidence.py --check
 
       - name: Demo-board loader on MicroPython
         run: |

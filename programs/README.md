@@ -180,6 +180,9 @@ Wiring notes:
 - **CAN needs a transceiver** such as the SN65HVD230. Lane 0 `P0` and lane 1 `P1` both
   drive its TXD through an AND gate, and RXD goes to lane 0 `P1` and lane 1 `P0`.
 
+sigrok also reads back `uart_tx.s`, `spi_mode0.s` to `spi_mode3.s`, `usb_ls.s`, and `jtag_idcode.s`,
+and refuses a copy of each with one planted mistake. It has no 10 Mbps Ethernet decoder.
+
 None of these has run against a real device yet.
 
 ## Other notes

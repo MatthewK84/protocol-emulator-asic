@@ -12,7 +12,7 @@ from pathlib import Path
 import cocotb
 from cocotb.triggers import ClockCycles
 from library.bus import CLOCK_NS, Bus
-from library.orders import Exchange, Order, order_bits, send
+from library.orders import RECORDED_ORDERS, Exchange, Order, order_bits, send
 from test_buffers import RX, RX_LANE1, RX_ON, burst_read, configure, level
 
 from test import GATES, ROOT, Host, pulse_reset, reset_dut_hardened
@@ -148,6 +148,17 @@ async def test_delay_is_constant(dut) -> None:
         path = Path("output/frame_guard.json")
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+
+
+@cocotb.test(skip=GATES)
+async def test_recorded_orders(dut) -> None:
+    """The two recordings that the website plays."""
+    for name, order in RECORDED_ORDERS:
+        g = await guard(dut)
+        await ClockCycles(dut.clk, 24)
+        await g.play(order_bits(order), 30)
+        assert g.exchange.accepted == ([order.body()] if name == "passed" else [])
+        g.bus.save(Path(f"output/traces/frame_guard.{name}.bin"), 1)
 
 
 def pin_moves(trace: list[tuple[int, int]]) -> dict[int, list[int]]:

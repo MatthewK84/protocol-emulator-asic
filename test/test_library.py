@@ -16,13 +16,24 @@ import cocotb
 from cocotb.triggers import ClockCycles
 from library import models, specs
 from library.bus import Bus
-from test_buffers import RX, RX_ON, TX_ON, burst_read, burst_write, configure, level
+from test_buffers import (
+    RX,
+    RX_LANE1,
+    RX_ON,
+    TX_ON,
+    burst_read,
+    burst_write,
+    configure,
+    level,
+)
 
 from test import GATES, ROOT, Host, pulse_reset, reset_dut_hardened
 
 TRACES = Path(os.environ.get("TRACE_DIR", "output/traces"))
 FAULTS = Path(__file__).resolve().parent / "faults"
 CRC8_1WIRE = (0x8C, 0, 0, 0x40 | 8)
+USB_CRC = (0xA001, 0xFFFF, 0xFFFF, 0x40 | 16)
+USB_RX_CRC = (0xA001, 0xFFFF, 0xB001, 0x40 | 16)
 PARITY_EVEN = (1, 0, 0, 1)
 PARITY_ODD = (1, 1, 0, 1)
 CAN_TX_CRC = (0x4599, 0, 0, 15)
@@ -62,11 +73,11 @@ class Rig:
                 return
         raise AssertionError(f"still running after {limit} clocks")
 
-    async def received(self) -> bytes:
+    async def received(self, lane: int = 0) -> bytes:
         self.host.gap = 4
         count, overflow = await level(self.host, RX)
         assert not overflow
-        return await burst_read(self.host, 0, count)
+        return await burst_read(self.host, lane, count)
 
 
 async def rig(dut, image: Path, strict: bool, crc: dict[int, tuple[int, ...]] | None = None,
@@ -176,6 +187,55 @@ async def run_ps2_keyboard(dut, image: Path, strict: bool) -> Bus:
     if strict:
         assert bytes(pc.received) == specs.KEYS
         assert not r.bus.contention
+    return r.bus
+
+
+async def run_uart_tx(dut, image: Path, strict: bool) -> Bus:
+    r = await rig(dut, image, strict)
+    await r.start(bytes([specs.UART_BYTE]))
+    await r.halted(2_000)
+    await ClockCycles(dut.clk, 100)
+    if strict:
+        # 0xA6 is 01100101 on the wire. Every bit lasts exactly 16 clocks.
+        first = r.bus.trace[1][0]
+        edges = [(t - first, v & 1) for t, v in r.bus.trace[1:]]
+        assert edges == [(0, 0), (32, 1), (64, 0), (96, 1), (112, 0), (128, 1)], edges
+    return r.bus
+
+
+def spi_wires(levels: int) -> int:
+    """MOSI wired back to MISO."""
+    return levels & ~4 | (levels & 2) << 1
+
+
+async def run_spi(dut, image: Path, strict: bool) -> Bus:
+    r = await rig(dut, image, strict, route=spi_wires)
+    await r.start(bytes([specs.SPI_BYTE]))
+    await r.halted(2_000)
+    if strict:
+        assert await r.received() == bytes([specs.SPI_BYTE])
+    return r.bus
+
+
+async def run_usb_ls(dut, image: Path, strict: bool) -> Bus:
+    """A SETUP data packet and an ACK. Lane 1 receives both."""
+    r = await rig(dut, image, strict, crc={0: USB_CRC, 1: USB_RX_CRC}, ctl=TX_ON | RX_ON | RX_LANE1,
+                  route=lambda pins: pins & 0x0F | (pins & 3) << 4)
+    data = specs.USB_SETUP
+    await r.start(bytes([16 + 8 * len(data), 66, 0xC3]) + data + bytes([16, 2, 0xD2]), mask=3)
+    await ClockCycles(dut.clk, 8_000)
+    if strict:
+        got = await r.received(lane=1)
+        assert got[:9] == b"\xc3" + data and got[11:] == b"\0\xd2\0", got.hex()
+    return r.bus
+
+
+async def run_jtag_idcode(dut, image: Path, strict: bool) -> Bus:
+    r = await rig(dut, image, strict, route=lambda pins: pins & 0x87 | (pins & 7) << 4 | pins >> 4 & 8)
+    await r.start(bytes([4, 1]), mask=3)
+    await r.halted(5_000)
+    if strict:
+        assert await r.received() == specs.JTAG_IDCODE.to_bytes(4, "little")
     return r.bus
 
 
@@ -317,6 +377,10 @@ async def test_can_receive(dut, error: float) -> None:
 
 
 SCENARIOS: dict[str, Callable[..., Awaitable[Bus]]] = {
+    "uart_tx": run_uart_tx,
+    **{f"spi_mode{mode}": run_spi for mode in range(4)},
+    "usb_ls": run_usb_ls,
+    "jtag_idcode": run_jtag_idcode,
     "ws2812": run_ws2812,
     "onewire": run_onewire,
     "i2c_regs": run_i2c_regs,

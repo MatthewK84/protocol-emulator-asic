@@ -3,8 +3,8 @@
 ; Frame: PRE 0xAA, SFD 0xD5, TYPE, LEN, payload, CRC-8.
 ; Demo frames use LEN 0. Host sets CRC width to 8; poly/init stay default.
 ; Sequence: valid, bad SFD, truncated/OOB length, CRC fault, valid.
-    oe p0, 1
     set p0, 1
+    oe p0, 1
     delay 16
 
     ; (a) valid target: type 0xA1, len 0, CRC 0xC1

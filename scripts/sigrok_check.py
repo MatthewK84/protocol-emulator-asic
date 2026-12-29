@@ -24,16 +24,23 @@ CLOCK_HZ = 60_000_000
 TRACES = ROOT / "test" / "output" / "traces"
 
 
-def decode(trace: Path, spec: DecodeSpec) -> tuple[str, ...]:
-    """Run sigrok-cli on one recording and return its annotations in order."""
+def command(trace: Path, spec: DecodeSpec) -> list[str]:
     rate = CLOCK_HZ // spec.divider
-    command = [
+    return [
         "sigrok-cli", "-I", f"binary:numchannels=8:samplerate={rate}", "-i", str(trace),
         "-P", spec.decoders, "-A", spec.annotations,
     ]
-    done = subprocess.run(command, check=True, capture_output=True, text=True, timeout=300)
-    lines = done.stdout.splitlines()
-    return tuple(line.split(": ", 1)[1].strip() for line in lines if ": " in line)
+
+
+def text_of(line: str) -> str:
+    """The reading in a line such as `uart-1: A6`."""
+    return line.split(": ", 1)[1].strip()
+
+
+def decode(trace: Path, spec: DecodeSpec) -> tuple[str, ...]:
+    """Run sigrok-cli on one recording and return its annotations in order."""
+    done = subprocess.run(command(trace, spec), check=True, capture_output=True, text=True, timeout=300)
+    return tuple(text_of(line) for line in done.stdout.splitlines() if ": " in line)
 
 
 def judge(spec: DecodeSpec, folder: Path) -> dict[str, object]:

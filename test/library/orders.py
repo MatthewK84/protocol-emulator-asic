@@ -25,6 +25,12 @@ class Order:
         return bytes([self.kind, self.ident, self.quantity]) + self.price.to_bytes(2, "little")
 
 
+# The order as it goes down the wire, in bits.
+FIELDS = (("Preamble", 8), ("Start", 8), ("Type", 8), ("Id", 8), ("Quantity", 8), ("Price", 16), ("CRC", 8), ("End", 2))
+# Two orders for the website: at the price limit, and one above it.
+RECORDED_ORDERS = (("passed", Order(7, 100, 10500)), ("blocked", Order(8, 100, 10501)))
+
+
 def crc8(data: bytes) -> int:
     """Poly 0x31 reflected, init 0xFF."""
     crc = 0xFF
