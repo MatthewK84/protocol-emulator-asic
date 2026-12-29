@@ -196,7 +196,12 @@ refused the copy with a planted mistake. `cd test && make` runs everything and t
 
 ## Who did what
 
-AI coding agents wrote most of the code, the tests, and the documents. The author chose the
-two-lane design, the protocols, and the coding rules, approved the plans, and decided what was
-merged. [verification.md](verification.md#ai-tool-use) has the details, and what a person should
-still check.
+**AI.** AI coding agents produced most of the code, tests, and documents. They also supplied
+many of the ideas, among them the packet buffers, the frame guard, the public random draw,
+sigrok as the judge, and the planted mistakes.
+
+**The author.** Matthew Kolakowski set the goals and chose the two-lane design, the first set of
+protocols, and the coding rules. They reviewed every line of code, approved the plans, and
+decided what was merged.
+
+[verification.md](verification.md#ai-tool-use) has the details.

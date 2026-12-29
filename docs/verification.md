@@ -281,17 +281,22 @@ repository, in two stages.
    co-simulation, equivalence checks, the audit script, and the documentation site.
 2. **Claude Code** (commits after pull request #27): the 60 MHz fetch path, the unbounded
    proofs and mutation checks, the fuzzer, streaming CRC, the benchmark, the USB, JTAG, and
-   Ethernet programs, the Zybo build, the RP2350 loader, the Pmod design, the harden
-   sweeps, and this documentation pass.
+   Ethernet programs, the packet buffers, the protocol library, the frame guard, the Zybo
+   build, the RP2350 loader, the Pmod design, the harden sweeps, the website, and the
+   documents.
 
 The second stage found and fixed bugs in the first: the `SYNC` bit helpers did not decode
 per bit, back-to-back FIFO instructions were wrong, a second watchdog timeout fired at
 once, `HOST_STEP` never executed, and a CRC read right after a step was stale.
 
-The author set the goals and made these decisions:
+The agents also supplied ideas, not only code. The packet buffers, the frame guard, the seven
+library protocols, the public random draw, sigrok as an outside judge, and the planted
+mistakes were agent proposals that the author approved.
+
+The author reviewed every line of code, set the goals, and made these decisions:
 
 - The two-lane design, to align with Jane Street's trading requirements.
-- Which protocols to support. They had to fit the contest parameters and run on a board the
+- Which protocols to support first. They had to fit the contest parameters and run on a board the
   author owns, the Zybo Z7-20, so that the entry is more than a toy.
 - Holding the code to the Power of Ten rules, adapted for this repository in
   [power-of-ten.md](power-of-ten.md).
