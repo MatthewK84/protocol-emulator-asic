@@ -416,8 +416,8 @@
         });
         var img = $("die-image");
         img.src = state.die === "clean"
-          ? "assets/images/die-render-clean.png"
-          : "assets/images/die-floorplan-annotated.png";
+          ? "../assets/images/die-render-clean.png"
+          : "../assets/images/die-floorplan-annotated.png";
       });
     });
   }
@@ -459,7 +459,7 @@
   }
 
   function loadData() {
-    return fetch("data/project-data.json").then(function (res) {
+    return fetch("../data/project-data.json").then(function (res) {
       if (!res.ok) throw new Error("project-data.json " + res.status);
       return res.json();
     });

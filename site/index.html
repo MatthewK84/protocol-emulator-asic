@@ -3,288 +3,250 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dual-Engine Pin CPU v2 datasheet</title>
-  <meta name="description" content="Operator datasheet for the Dual-Engine Pin CPU v2 protocol emulator on Tiny Tapeout IHP 130 nm CMOS5L.">
+  <title>Dual-Engine Pin CPU: a chip that speaks protocols by running programs</title>
+  <meta name="description" content="A 60 MHz chip with two small processors that emulates serial protocols in software. Entry for the Jane Street Protocol Emulator ASIC Competition.">
+  <meta property="og:title" content="Dual-Engine Pin CPU">
+  <meta property="og:description" content="To speak another protocol, load another program. The chip stays the same.">
+  <meta property="og:image" content="https://matthewk84.github.io/protocol-emulator-asic/assets/images/viewer-layers.png">
   <link rel="stylesheet" href="styles/tokens.css">
-  <link rel="stylesheet" href="styles/site.css">
+  <link rel="stylesheet" href="styles/home.css">
+  <script type="module" src="js/home.js"></script>
 </head>
 <body>
-  <div class="app">
-    <aside class="rail" aria-label="Section navigation">
-      <p class="brand">Dual-Engine Pin CPU v2<span>ttihp27a · IHP CMOS5L · 8x4</span></p>
-      <nav class="nav" id="rail-nav"></nav>
-    </aside>
-    <div class="workspace">
-      <header class="topbar">
-        <h1 id="view-title">Overview</h1>
-        <div class="top-actions">
-          <a class="btn" href="./viewer/">3D viewer</a>
-          <button class="btn" id="theme-toggle" type="button">Light theme</button>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="top">
+    <a class="name" href="#main">Dual-Engine Pin CPU</a>
+    <nav aria-label="Sections">
+      <a href="#guard">Frame guard</a>
+      <a href="#chip">Chip</a>
+      <a href="#protocols">Protocols</a>
+      <a href="#tests">Tests</a>
+      <a href="#proofs">Proofs</a>
+      <a href="#open">Not done yet</a>
+      <a href="#run">Run it</a>
+    </nav>
+    <button type="button" id="theme">Light</button>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="hero-text">
+        <h1>To speak another protocol, load another program.</h1>
+        <p class="lede">This chip has two small processors that drive eight pins, one instruction per clock at 60 MHz. UART, CAN, USB, and Ethernet are programs of at most 256 instructions for each processor. The silicon never changes.</p>
+        <p class="actions">
+          <a class="cta" href="#guard">Watch it stop a bad order</a>
+          <a class="cta plain" href="https://github.com/MatthewK84/protocol-emulator-asic">Source on GitHub</a>
+        </p>
+        <p class="small">An entry for the <a href="https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/">Jane Street Protocol Emulator ASIC Competition</a>, built for Tiny Tapeout on IHP's 130 nm process.</p>
+      </div>
+      <figure class="hero-figure">
+        <div id="hero-waves" aria-label="Recorded signals of six protocols"></div>
+        <figcaption>Six programs, one chip. Each line is a recording from its simulated pins, not a drawing.</figcaption>
+      </figure>
+    </section>
+
+    <p id="load-error" class="notice" role="status" hidden></p>
+    <noscript><p class="notice">The recordings, the player, and the chip map need JavaScript. The text does not.</p></noscript>
+
+    <section class="stats" aria-label="Main results">
+      <a href="#guard"><strong>8 clocks</strong><span>from input pin to output pin while an order is being checked, the same for every edge</span></a>
+      <a href="#protocols"><strong id="count-read">14</strong><span>programs read back correctly by sigrok, a logic analyzer tool we did not write</span></a>
+      <a href="#tests"><strong id="count-planted">42</strong><span>mistakes planted on purpose, to see if the checks notice. They noticed all of them</span></a>
+      <a href="#proofs"><strong>10 of 10</strong><span>proofs hold for runs of any length, not only for the first few clocks</span></a>
+    </section>
+
+    <section id="guard">
+      <h2>It checks an order while the order is leaving</h2>
+      <div class="prose">
+        <p>A trading firm must check every order before it reaches the exchange. The simple way is to receive the whole order, check it, and send it again. That delays every good order by its own length.</p>
+        <p>The frame guard does both at once. Lane 0 copies the order to the output, one bit behind. Lane 1 reads the same bits and compares each one with the limits. If the order breaks a rule, lane 1 stops lane 0 before the end mark, and the exchange throws the cut order away.</p>
+      </div>
+      <div class="panel" id="guard-player">
+        <div class="panel-head">
+          <div class="controls" id="guard-orders" role="group" aria-label="Recorded order"></div>
+          <p class="small">The highest price allowed is 10,500.</p>
         </div>
-      </header>
-      <div class="mobile-tabs" id="mobile-tabs" aria-label="Section tabs"></div>
-      <main>
-        <noscript>
-          <p class="note">JavaScript is off. Section links still work as in-page anchors. Interactive filters need JavaScript.</p>
-        </noscript>
+        <div id="guard-wave" class="wave guard-wave"></div>
+        <div class="controls" id="guard-controls">
+          <input id="guard-slider" type="range" min="0" max="100" value="0" aria-label="Position in the recording">
+          <span id="guard-clock" class="mono"></span>
+        </div>
+        <div class="lanes" aria-live="off">
+          <div><h3>Lane 0 copies</h3><p id="guard-lane0"></p></div>
+          <div><h3>Lane 1 checks</h3><p id="guard-lane1"></p></div>
+          <div><h3>At the exchange</h3><p id="guard-verdict" class="verdict"></p></div>
+        </div>
+      </div>
+      <div class="split">
+        <figure class="bars">
+          <h3>Delay added to a good order</h3>
+          <div class="bar"><span>Check while it passes</span><i class="fill-now" style="width:2.02%"></i><b>8 clocks, 133 ns</b></div>
+          <div class="bar"><span>Receive all of it first</span><i class="fill-later" style="width:100%"></i><b>396 clocks, 6.6 µs</b></div>
+          <figcaption>The same order at 10 Mbps, measured in simulation at 60 MHz.</figcaption>
+        </figure>
+        <div>
+          <h3>What we tried to break</h3>
+          <ul>
+            <li>Both sides of every limit, and 240 random orders with random limits</li>
+            <li>A wrong check code, a wrong start byte, noise, and an order that breaks off</li>
+            <li>Lane 1 switched off: nothing gets through</li>
+          </ul>
+          <p class="small">The order format is our own, and this has not run on a board. <a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/frame-guard.md">How it works, and its limits</a></p>
+        </div>
+      </div>
+    </section>
 
-        <section class="section" id="overview" data-title="Overview">
-          <h2>Overview</h2>
-          <p class="lede">Reprogrammable dual-lane pin CPU for cycle-exact protocol emulation. The protocol lives in a 256x16 instruction stream. Silicon supplies pin, timing, FIFO, CRC, trigger, and edge-sync primitives.</p>
-          <div class="metrics" id="overview-metrics"></div>
-          <div class="links">
-            <a class="btn" href="./viewer/">3D viewer</a>
-            <a class="btn" href="https://github.com/MatthewK84/protocol-emulator-asic">GitHub repository</a>
-            <a class="btn" href="https://github.com/MatthewK84/protocol-emulator-asic/tree/main/docs">docs/</a>
-            <a class="btn" href="https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/">Competition page</a>
-            <a class="btn" href="https://blog.janestreet.com/protocol-emulator-asic-competition/">Jane Street announcement</a>
-          </div>
-          <div class="panel">
-            <h3>Jane Street alignment</h3>
-            <p>The contest asks for a protocol emulator, not a fixed UART/SPI/I2C peripheral. This design keeps framing cycle-exact in software, measures zero-jitter cut-through paths, and checks the RTL against independent Hardcaml and Rust models. Deadline: January 18, 2027, 23:59 AoE. Countdown: <span id="countdown" class="mono">computing</span>.</p>
-          </div>
-          <figure class="figure">
-            <img src="assets/images/die-floorplan-annotated.png" alt="Annotated floorplan of the Dual-Engine Pin CPU v2 die" data-zoom>
-            <figcaption>Every placed cell of the finished layout, colored by the registers it feeds. The gray area is fill and decoupling cells.</figcaption>
-          </figure>
-        </section>
+    <section id="chip">
+      <h2>The chip</h2>
+      <p class="prose">This is the finished layout. Every mark is one placed cell at its real position. Choose a block to see what it does and what checks it.</p>
+      <div class="controls" id="die-blocks" role="group" aria-label="Blocks"></div>
+      <canvas id="die" role="img" aria-label="Map of the die, colored by block. The buttons above choose the same blocks."></canvas>
+      <div id="die-detail" class="panel" aria-live="polite"></div>
+      <dl class="facts">
+        <div><dt>Clock</dt><dd>60 MHz</dd></div>
+        <div><dt>Time to spare in the slowest corner</dt><dd>2.7 of 16.7 ns</dd></div>
+        <div><dt>Die</dt><dd>1.72 × 0.71 mm</dd></div>
+        <div><dt>Area in use</dt><dd>37.9 %</dd></div>
+        <div><dt>Tiny Tapeout precheck</dt><dd>Passed</dd></div>
+        <div><dt>Tests on the finished netlist</dt><dd>38 of 38</dd></div>
+      </dl>
+      <div class="cards three">
+        <a class="card" href="viewer/?view=blocks"><img src="assets/images/viewer-blocks.png" alt="" loading="lazy"><h3>Turn it in 3D</h3><p>Every cell, by block</p></a>
+        <a class="card" href="viewer/?view=layers"><img src="assets/images/viewer-layers.png" alt="" loading="lazy"><h3>Pull the layers apart</h3><p>Transistors and four metal layers</p></a>
+        <a class="card" href="viewer/?view=closeup"><img src="assets/images/viewer-closeup.png" alt="" loading="lazy"><h3>Get close</h3><p>Real wires in a 36 × 24 µm window</p></a>
+      </div>
+    </section>
 
-        <section class="section" id="silicon" data-title="Silicon and Floorplan" hidden>
-          <h2>Silicon and Floorplan</h2>
-          <div class="toolbar">
-            <button class="chip" type="button" data-die="clean" aria-pressed="false">Clean render</button>
-            <button class="chip" type="button" data-die="annotated" aria-pressed="true">Annotated floorplan</button>
-          </div>
-          <figure class="figure">
-            <img id="die-image" src="assets/images/die-floorplan-annotated.png" alt="Die floorplan" data-zoom>
-            <figcaption>Tap or click the image to zoom. Die box 1724.16 x 710.64 um, 8x4 tiles, 1,225,257 um^2.</figcaption>
-          </figure>
-          <h3>This harden and the previous one</h3>
-          <div class="table-wrap"><table id="run-table"></table></div>
-          <h3>Post-fill cell area</h3>
-          <figure class="figure">
-            <img src="assets/images/silicon-metrics-area-timing.png" alt="Cell area breakdown and LibreLane tool frequency estimates" data-zoom>
-            <figcaption>Left: how much of the placed area is in use, and by what. Right: slack at the claimed 60 MHz, and the clock speeds LibreLane estimates.</figcaption>
-          </figure>
-          <div class="table-wrap"><table id="cell-table"></table></div>
-          <h3>PVT corners</h3>
-          <p class="note">Possible Clock Frequencies are LibreLane tool estimates. They are not the claimed hardened clock.</p>
-          <div class="table-wrap"><table id="pvt-table"></table></div>
-          <h3>IR drop, nom_typ_1p20V_25C, post-PSM-view</h3>
-          <div class="table-wrap"><table id="ir-table"></table></div>
-          <div class="panel">
-            <h3>SRAM PSM workaround</h3>
-            <p>LibreLane 3.1.0 treats the SRAM LEF Metal4 obstruction as metal. Project.SramPsmView cuts that obstruction to the GDS Metal4 for the IR-drop step only. Project.SramPsmRestore puts the PDK masters back afterward. Project.ExtendPowerStripes follows the Tiny Tapeout CMOS5L SRAM example.</p>
-          </div>
-          <h3>Non-blocking warnings</h3>
-          <p>LibreLane still printed Flow complete. These warnings did not fail the flow.</p>
-          <div class="table-wrap"><table id="warn-table"></table></div>
-        </section>
+    <section id="protocols">
+      <h2>The same chip, one program at a time</h2>
+      <div class="prose">
+        <p>We recorded the pins and gave each recording to <a href="https://sigrok.org">sigrok</a>, a logic analyzer tool that shares no code with this project. It must read exactly what the program sent. Then we changed one line of the program, and sigrok must no longer read it.</p>
+        <p>Choose a protocol to open its recording.</p>
+      </div>
+      <div class="scroll" id="protocol-table">
+        <table>
+          <thead><tr><th scope="col">Protocol</th><th scope="col">Rate</th><th scope="col">sigrok</th><th scope="col">With a mistake</th><th scope="col">Finished netlist</th><th scope="col">Real device</th></tr></thead>
+          <tbody id="protocol-rows"></tbody>
+        </table>
+      </div>
+      <div class="split">
+        <div>
+          <h3>Also running, but not judged by sigrok</h3>
+          <ul>
+            <li><b>Ethernet, 10 Mbps.</b> Sends and receives whole frames of up to 1,514 bytes. sigrok has no decoder for it, so it is checked against our own model of the standard.</li>
+            <li><b>Receivers for UART and our own framing,</b> and the small timing programs in the datasheet.</li>
+          </ul>
+        </div>
+        <div id="draw">
+          <h3>Five more, picked by a public random number</h3>
+          <p>If we choose the protocols, we choose the easy ones. So a public random number picks five from a list of 35. We published the list and the rules before the number existed, and we will publish every result, failures included.</p>
+          <p><a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/random-draw.md">The rules and the list</a></p>
+        </div>
+      </div>
+    </section>
 
-        <section class="section" id="architecture" data-title="Architecture" hidden>
-          <h2>Architecture</h2>
-          <figure class="figure">
-            <img src="assets/images/architecture-block-diagram.png" alt="Architecture block diagram" data-zoom>
-            <figcaption>The host loader fills both lanes. Each lane has its own program SRAM, FIFOs, CRC engine and four pins. Two packet buffers can sit in front of the FIFOs. The trigger bus joins the lanes.</figcaption>
-          </figure>
-          <div class="panel">
-            <h3>Pipeline and isolation</h3>
-            <p>Each lane owns one SRAM port, so dual-lane fetch has no port contention. Host writes are mirrored. Host reads come from the lane-0 macro while HOST_RUN is low. The next PC drives the macro address pins directly, and the macro captures it on the rising edge. Lane 0 resets to PC 0. Lane 1 resets to PC 128.</p>
-            <p>ena=0 drives all outputs and output enables to 0 at once. rst_n=0 clears the protocol pins on the next clock. SRAM contents are undefined after power-down. The host must reload IMEM before START.</p>
-          </div>
-          <h3>Verilog inventory from info.yaml</h3>
-          <div class="table-wrap"><table id="module-table"></table></div>
-        </section>
+    <section id="tests">
+      <h2>How we know that the tests work</h2>
+      <p class="prose">A test that never fails proves nothing. So we break things on purpose, one at a time, and a check that does not notice counts as a failure.</p>
+      <div class="scroll">
+        <table class="numbers">
+          <thead><tr><th scope="col">What we break</th><th scope="col">What must notice</th><th scope="col">Caught</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">One line of the chip</th><td>The matching proof</td><td>18 of 18</td></tr>
+            <tr><th scope="row">One line of a protocol program</th><td>sigrok</td><td id="count-sigrok">14 of 14</td></tr>
+            <tr><th scope="row">The chip, but not its second version</th><td>The proof that both are the same</td><td>5 of 5</td></tr>
+            <tr><th scope="row">The FPGA build: loose wires, a missing part, no program</th><td>Its own self-test</td><td>4 of 4</td></tr>
+            <tr><th scope="row">One output bit for one clock</th><td>The clock-by-clock comparison</td><td>1 of 1</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>What the checks have found</h3>
+      <div class="cards three stories">
+        <article class="card"><h4>A UART that ran 6 % slow</h4><p>A comment said 16 clocks per bit. The program used 17. Our own test read the byte correctly anyway, because it was as patient as a real receiver. sigrok lost the stop bit. The program is fixed, and a new test checks every edge.</p></article>
+        <article class="card"><h4>A bug that a short proof missed</h4><p>A proof covered only the first few clocks, and it passed. The fuzzer then found that our second version of the chip gave a wrong answer to a bad read command. We fixed it, and replaced every short proof with one that covers any length.</p></article>
+        <article class="card"><h4>A command that did nothing</h4><p>The host can run the chip one step at a time. The command was accepted, but no instruction ran. A test now watches the pins after each step, on the design and on the finished netlist.</p></article>
+      </div>
+    </section>
 
-        <section class="section" id="isa" data-title="16-bit ISA Reference" hidden>
-          <h2>16-bit ISA Reference</h2>
-          <figure class="figure">
-            <img src="assets/images/isa-encoding-map.png" alt="16-bit instruction encoding map" data-zoom>
-            <figcaption>Opcode in bits 15 to 11, then the fields each instruction uses.</figcaption>
-          </figure>
-          <div class="toolbar">
-            <input id="isa-search" type="search" placeholder="Search mnemonic, opcode, field" aria-label="Search ISA">
-            <select id="isa-class" aria-label="Filter ISA class">
-              <option value="">All classes</option>
-            </select>
-          </div>
-          <div class="table-wrap"><table id="isa-table"></table></div>
-          <h3>CFG indices</h3>
-          <div class="table-wrap"><table id="cfg-table"></table></div>
-          <h3>Host register map</h3>
-          <div class="table-wrap"><table id="host-table"></table></div>
-        </section>
+    <section id="proofs">
+      <h2>What is proved</h2>
+      <p class="prose">A test shows that something worked once. A proof covers every input and every length of run. Each one below also says what it does not cover.</p>
+      <div class="cards three">
+        <article class="card">
+          <h3>The parts keep their promises</h3>
+          <p>Ten proofs cover the lanes, buffers, CRC, host link, and pins. For example: no byte in a buffer is lost or repeated, and no wait can last forever.</p>
+          <p class="small"><b>Not covered:</b> that a protocol program is correct, or the timing of the real memories.</p>
+        </article>
+        <article class="card">
+          <h3>Two versions, one behavior</h3>
+          <p>The chip is written twice, in Verilog and in Hardcaml. All 12 modules are proved equal, from the smallest part to the whole core.</p>
+          <p class="small"><b>Not covered:</b> a mistake that both versions share. The memories are left out of this proof.</p>
+        </article>
+        <article class="card">
+          <h3>Three models, every clock</h3>
+          <p>This one is a test and not a proof. Verilog, Hardcaml, and Rust models ran 34 programs for 2,020,456 clocks and never differed. A fuzzer does the same with new random programs every night.</p>
+          <p class="small"><b>Not covered:</b> situations that no program or random run has reached.</p>
+        </article>
+      </div>
+      <details>
+        <summary>All ten proofs</summary>
+        <div class="scroll">
+          <table>
+            <thead><tr><th scope="col">Part</th><th scope="col">What always holds</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">FIFOs</th><td>No byte is lost, repeated, or out of order</td></tr>
+              <tr><th scope="row">Packet buffers</th><td>The same, at any fill level up to 1,537 bytes, and a waiting byte is never stuck</td></tr>
+              <tr><th scope="row">CRC</th><td>Matches long division for every width, polynomial, starting value, and bit stream</td></tr>
+              <tr><th scope="row">Line codes</th><td>NRZI, bit stuffing, and Manchester match a plain record of the last seven bits</td></tr>
+              <tr><th scope="row">Watchdog</th><td>Expires after exactly the time that was set, never earlier</td></tr>
+              <tr><th scope="row">Lane</th><td>Every wait ends, and an illegal instruction halts the lane</td></tr>
+              <tr><th scope="row">Small parts</th><td>Arithmetic, instruction decoding, registers, trigger lines, and input synchronizers</td></tr>
+              <tr><th scope="row">Host link</th><td>Only a complete, legal command does anything, and errors stay visible</td></tr>
+              <tr><th scope="row">Delay counter</th><td>Smallest, latest, and largest values stay in order</td></tr>
+              <tr><th scope="row">Whole chip</th><td>Each lane runs the instruction at its own address, and a disabled chip drives nothing</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="small"><a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/formal/README.md">Exact properties, assumptions, and limits</a></p>
+      </details>
+    </section>
 
-        <section class="section" id="pinout" data-title="Pinout and Host Loader" hidden>
-          <h2>Pinout and Host Loader</h2>
-          <figure class="figure">
-            <img src="assets/images/pinout-host-reload.png" alt="Pinout and RP2350 reload sequence" data-zoom>
-            <figcaption>The 24 digital pins and the six steps to load a program after power-up.</figcaption>
-          </figure>
-          <div class="toolbar" id="pin-filters"></div>
-          <div class="table-wrap"><table id="pin-table"></table></div>
-          <div class="panel">
-            <h3>RP2350 reload sequence</h3>
-            <p>1. ena=0 loses tile state. 2. Select the tile and pulse rst_n. 3. Read ID 0xD2C2. 4. Write all 256 IMEM words. 5. START and raise HOST_RUN. HOST_SCK must be slower than clk.</p>
-            <p>ASIC pins are digital 3.3 V. I2C needs external Pmod pull-ups. USB and 10BASE-T need an external transceiver. The Zybo Z7-20 build has not been run in Vivado; no FPGA numbers are reported.</p>
-          </div>
-        </section>
+    <section id="open">
+      <h2>What is not done yet</h2>
+      <ol class="open-list">
+        <li><b>It has not run on hardware.</b> The build for a Zybo Z7-20 board is ready and simulated. It tests the pins with wires and reads a real audio chip over I2C.</li>
+        <li><b>No program has talked to a real device,</b> apart from that planned test. The device models are ours, which is why sigrok is the judge.</li>
+        <li><b>The frame guard uses our own order format.</b> 10 Mbps Ethernet does not fit: copying its line code takes 5 of the 6 clocks in each bit, and no time is left for the check.</li>
+        <li><b>Some signals into the memories are slower than their limit.</b> The build reports 26 of them in the slowest corner. All are on pins of the memory blocks, and the timing still passes.</li>
+        <li><b>Some protocols need outside parts:</b> pull-up resistors for I2C, a transceiver for CAN and USB, and a transformer for Ethernet. The adapter board is a parts list, not a built board.</li>
+      </ol>
+    </section>
 
-        <section class="section" id="latency" data-title="Framing Latency" hidden>
-          <h2>Framing Latency</h2>
-          <figure class="figure">
-            <img src="assets/images/framing-latency-timeline.png" alt="Cut-through framing latency timeline" data-zoom>
-            <figcaption>Measured min == max cycle counts at the hardened 16.66 ns clock. Times are cycle counts times the selected period.</figcaption>
-          </figure>
-          <div class="panel">
-            <h3>Cycle to time calculator</h3>
-            <div class="toolbar">
-              <label>Clock period (ns) <input id="clk-ns" type="number" min="1" step="0.01" value="16.66"></label>
-              <label>What-if clock
-                <select id="clk-whatif">
-                  <option value="16.66">16.66 ns hardened default</option>
-                  <option value="20">20 ns, 50 MHz</option>
-                  <option value="30">30 ns, the earlier harden</option>
-                </select>
-              </label>
-            </div>
-            <p class="note">Other clocks only rescale the cycle counts. Claimed hardened clock is 16.66 ns / 60 MHz.</p>
-            <div class="table-wrap"><table id="lat-table"></table></div>
-          </div>
-          <h3>Pin-to-lane-to-pin pipeline</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Stage</th><th>Module</th><th class="num">Cycles</th><th>Anchor</th></tr></thead>
-              <tbody>
-                <tr><td>Board pin capture</td><td class="mono">pe_sync2</td><td class="num">2</td><td>src/pe_sync2.v</td></tr>
-                <tr><td>RUN to first execute</td><td class="mono">pe_core fetch_valid</td><td class="num">1</td><td>src/pe_core.v</td></tr>
-                <tr><td>Decode</td><td class="mono">pe_decode</td><td class="num">0</td><td>combinational</td></tr>
-                <tr><td>Execute</td><td class="mono">pe_lane ST_EXEC</td><td class="num">1</td><td>src/pe_lane.v</td></tr>
-                <tr><td>Pin drive</td><td class="mono">uio_out / uio_oe</td><td class="num">0</td><td>combinational from registered pins</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <h3>Variable-latency hazards</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Hazard</th><th>Why latency varies</th></tr></thead>
-              <tbody>
-                <tr><td class="mono">WAIT</td><td>Retires on the pin event or watchdog expiry</td></tr>
-                <tr><td class="mono">DELAY X / {Y,X}</td><td>Count comes from a register</td></tr>
-                <tr><td class="mono">FIFO back-pressure</td><td>Default PUSH/PULL enters ST_FIFO when blocked</td></tr>
-                <tr><td class="mono">TRIG WAIT</td><td>Depends on when the other lane or EXT_TRIG raises the line</td></tr>
-                <tr><td class="mono">SYNC EDGE</td><td>Waits for pe_edge_sync</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="panel">
-            <h3>CFG 2 cut-through and watchdog arming</h3>
-            <p>CFG index 2 sets cutthru. A blocked PUSH/PULL then retires in one cycle with tmo_flag set and never enters ST_FIFO. pe_watchdog arms only after load, so reset count 0 is not treated as expired.</p>
-          </div>
-        </section>
+    <section id="run">
+      <h2>Run it yourself</h2>
+      <p class="prose">You need Python, Icarus Verilog, and sigrok-cli. The first two commands take a few minutes.</p>
+      <pre data-copy><code>git clone https://github.com/MatthewK84/protocol-emulator-asic
+cd protocol-emulator-asic
+pip install -r test/requirements.txt
+make -C test                      # every test on the chip's pins
+python3 scripts/sigrok_check.py   # sigrok reads the recordings</code></pre>
+      <p class="prose">With Yosys, SymbiYosys, and z3 you can also run the proofs and their planted bugs:</p>
+      <pre data-copy><code>python3 formal/run_formal.py</code></pre>
+    </section>
 
-        <section class="section" id="programs" data-title="Programs and Toolchain" hidden>
-          <h2>Programs and Toolchain</h2>
-          <div class="toolbar">
-            <select id="prog-select" aria-label="Select assembly program"></select>
-            <button class="btn" id="copy-asm" type="button">Copy source</button>
-          </div>
-          <p id="prog-meta" class="mono"></p>
-          <pre class="asm" id="prog-src" tabindex="0"></pre>
-          <div class="panel">
-            <h3>Rust toolchain, zero dependencies</h3>
-            <pre class="asm">cd toolchain
-cargo run -- assemble ../programs/uart_tx.s -o ../programs/uart_tx.hex
-cargo run -- check ../programs/uart_tx.s
-cargo run -- disasm ../programs/uart_tx.hex
-cargo run -- sim ../programs/uart_tx.hex
-cargo test</pre>
-          </div>
-        </section>
+    <section id="more">
+      <h2>Read more</h2>
+      <div class="cards three">
+        <a class="card" href="datasheet/"><h3>Datasheet</h3><p>Pins, instructions, host commands, and every program</p></a>
+        <a class="card" href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/architecture.md"><h3>Architecture</h3><p>How it is built, and the decisions behind it</p></a>
+        <a class="card" href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/verification.md"><h3>Verification</h3><p>Every check, its command, and its result</p></a>
+      </div>
+    </section>
+  </main>
 
-        <section class="section" id="verify" data-title="Verification and Power of Ten" hidden>
-          <h2>Verification and Power of Ten</h2>
-          <div class="table-wrap"><table id="verify-table"></table></div>
-          <h3>Formal properties</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Job</th><th>Mode</th><th>Induction depth</th><th>Status</th></tr></thead>
-              <tbody>
-                <tr><td class="mono">crc</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">edge_sync</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">fifo</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">host_loader</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">lane</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">latmon</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">leaf</td><td>prove, unbounded</td><td class="num">3</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">pktbuf</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">top</td><td>prove, unbounded</td><td class="num">4</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-                <tr><td class="mono">watchdog</td><td>prove, unbounded</td><td class="num">2</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-          <h3>What was not run</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Check</th><th>Status</th></tr></thead>
-              <tbody>
-                <tr><td>Vivado synthesis on Zybo Z7-20</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
-                <tr><td>Physical RP2350 demo-board bench</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
-                <tr><td>Yosys EQY inside LibreLane</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
-              </tbody>
-            </table>
-          </div>
-          <h3>NASA/JPL Power of Ten</h3>
-          <div class="table-wrap"><table id="pot-table"></table></div>
-          <div class="panel">
-            <h3>AI tool use</h3>
-            <p>AI coding agents wrote most of this repository: the Cursor/Grok agent first, then Claude Code. docs/verification.md says which parts, what the author did, and what still needs a human check before submission.</p>
-          </div>
-        </section>
-
-        <section class="section" id="roadmap" data-title="Roadmap" hidden>
-          <h2>Roadmap</h2>
-          <figure class="figure">
-            <img src="assets/images/roadmap-submission-track.png" alt="Submission milestone track" data-zoom>
-            <figcaption>Issues #1 through #18, what is left, and the January 18, 2027 23:59 AoE deadline.</figcaption>
-          </figure>
-          <div class="toolbar" id="road-filters"></div>
-          <div class="table-wrap"><table id="road-table"></table></div>
-          <h3>Completed milestones</h3>
-          <div class="table-wrap"><table id="done-table"></table></div>
-        </section>
-
-        <section class="section" id="downloads" data-title="3D Viewer and Downloads" hidden>
-          <h2>3D Viewer and Downloads</h2>
-          <p>The 3D viewer runs in this browser. It shows the design blocks, the metal layers, and real polygons up close. It also links to the Tiny Tapeout viewer, which loads every polygon. On a phone or tablet that link opens a simplified copy, without fill cells and memory insides.</p>
-          <div class="links">
-            <a class="btn" href="./viewer/">Open the 3D viewer</a>
-            <a class="btn" href="./tinytapeout.oas">Download tinytapeout.oas</a>
-            <a class="btn" href="./tinytapeout.gds">Download tinytapeout.gds</a>
-            <a class="btn" href="./gds_render.png">Download gds_render.png</a>
-          </div>
-          <figure class="figure">
-            <img src="assets/images/viewer-layers.png" alt="The six drawn layers of the chip, pulled apart in 3D" data-zoom>
-            <figcaption>The layers view. The placed cells sit at the bottom, with transistor and metal layers lifted above them.</figcaption>
-          </figure>
-          <figure class="figure">
-            <img src="assets/images/viewer-closeup.png" alt="Real wires and transistors in a small window, in 3D" data-zoom>
-            <figcaption>The close-up view: the real shapes in a 36 x 24 um window.</figcaption>
-          </figure>
-          <figure class="figure">
-            <img src="assets/images/die-render-clean.png" alt="Clean die render" data-zoom>
-            <figcaption>The finished layout: transistor layers, then metal 1 to metal 4.</figcaption>
-          </figure>
-        </section>
-      </main>
-      <footer class="footer">
-        Dual-Engine Pin CPU v2 · claimed clock 16.66 ns / 60 MHz · no analytics · system fonts only
-      </footer>
-    </div>
-  </div>
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="Image zoom">
-    <img id="lightbox-img" alt="" hidden>
-  </div>
-  <script src="app.js"></script>
+  <footer>
+    <p>Made by Matthew Kolakowski. AI coding agents wrote most of the code and the tests. The author chose the two-lane design, the protocols, and the coding rules, and approved what was merged. <a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/verification.md#ai-tool-use">Who did what</a></p>
+    <p>The layout numbers come from commit <a class="mono" href="https://github.com/MatthewK84/protocol-emulator-asic/commit/35763873f85fd7536bc51bbb3535f9be1d224781">3576387</a> and its <a href="https://github.com/MatthewK84/protocol-emulator-asic/actions/runs/52185684388">build log</a>. Licensed under Apache 2.0.</p>
+  </footer>
 </body>
 </html>

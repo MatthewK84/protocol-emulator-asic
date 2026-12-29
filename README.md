@@ -5,7 +5,7 @@
 [![hardcaml](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/hardcaml.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/hardcaml.yaml)
 [![fuzz](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/fuzz.yaml/badge.svg?branch=main)](https://github.com/MatthewK84/protocol-emulator-asic/actions/workflows/fuzz.yaml)
 
-**[Open the 3D viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/)** · [Datasheet site](https://matthewk84.github.io/protocol-emulator-asic/) · [Architecture and ISA](docs/architecture.md) · [Verification](docs/verification.md) · [Example programs](programs/README.md)
+**[See it work](https://matthewk84.github.io/protocol-emulator-asic/)** · [3D viewer](https://matthewk84.github.io/protocol-emulator-asic/viewer/) · [Datasheet](https://matthewk84.github.io/protocol-emulator-asic/datasheet/) · [Architecture and ISA](docs/architecture.md) · [Verification](docs/verification.md) · [Example programs](programs/README.md)
 
 # Dual-Engine Pin CPU
 

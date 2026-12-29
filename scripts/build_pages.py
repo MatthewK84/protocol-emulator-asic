@@ -526,6 +526,7 @@ def check_links(out: Path) -> list[str]:
         for rel in href_re.findall(text):
             if rel.startswith(("http://", "https://", "mailto:", "#", "data:")):
                 continue
+            rel = rel.split("?", 1)[0]
             target = (html.parent / rel).resolve()
             if rel.endswith("/"):
                 target = target / "index.html" if target.is_dir() or not target.exists() else target

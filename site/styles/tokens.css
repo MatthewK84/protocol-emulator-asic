@@ -32,6 +32,13 @@
   --block-host: #E24D8B;
   --block-sram: #9887EF;
   --block-other: #7B8694;
+  --trace-1: #338CED;
+  --trace-2: #E76624;
+  --trace-3: #00A888;
+  --trace-4: #D28E05;
+  --trace-neutral: #5B6675;
+  --accent-fill: #2370CD;
+  --on-accent: #FFFFFF;
   --die-base: #1A212B;
   --die-grid: #3D4757;
   --layer-nwell: #26313F;
@@ -92,6 +99,11 @@
   --block-fifo: #F2A600;
   --block-host: #EE7FAC;
   --block-sram: #6A4CE2;
+  --trace-1: #257DE0;
+  --trace-2: #F47230;
+  --trace-3: #00B894;
+  --trace-4: #F2A600;
+  --trace-neutral: #8E99A6;
   --die-base: #D8DEE6;
   --die-grid: #A4AEBB;
   --focus-ring: #2865BB;

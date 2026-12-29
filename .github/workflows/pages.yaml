@@ -51,6 +51,13 @@ jobs:
           python3 scripts/build_pages.py --out _site --check
           python3 scripts/check_site_ui.py
 
+      - name: Use the site in a browser
+        run: |
+          pip install playwright
+          playwright install --with-deps chromium
+          python3 -m http.server --directory _site 8080 &
+          python3 scripts/check_pages_layout.py
+
       - name: Download latest main GDS artifacts
         if: github.event_name != 'pull_request'
         env:
