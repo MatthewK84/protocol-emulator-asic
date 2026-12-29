@@ -5,6 +5,7 @@
 //   sw[1] = 1  repeat the self-test until it fails
 //   btn[0]     reset (restarts the self-test)
 // Pmod JE carries uio[7:0]. Loopback needs JE1-JE7 and JE2-JE3.
+// Test 7 moves uio[1:0] from JE to the I2C bus of the audio codec on the board.
 `timescale 1ns / 1ps
 `default_nettype none
 
@@ -29,18 +30,23 @@ module zybo_top #(
     input  wire       jb_run,
     input  wire       jb_step,
     input  wire       jb_ext_trig,
-    output wire       jb_ready
+    output wire       jb_ready,
+    output wire       ac_mclk,
+    output wire       ac_muten,
+    inout  wire       ac_scl,
+    inout  wire       ac_sda
 );
   // sysclk comes from the Ethernet PHY and stops while the PHY is in reset.
   assign eth_rst_b = 1'b1;
 
-  wire clk_mmcm, clk, clk_fb, locked;
+  wire clk_mmcm, clk, clk_fb, locked, codec_mmcm;
 
   MMCME2_BASE #(
       .CLKIN1_PERIOD(8.0),
       .DIVCLK_DIVIDE(5),
       .CLKFBOUT_MULT_F(36.0),
-      .CLKOUT0_DIVIDE_F(CLK_DIV)
+      .CLKOUT0_DIVIDE_F(CLK_DIV),
+      .CLKOUT1_DIVIDE(75)
   ) u_mmcm (
       .CLKIN1(sysclk),
       .CLKFBIN(clk_fb),
@@ -48,7 +54,7 @@ module zybo_top #(
       .CLKFBOUTB(),
       .CLKOUT0(clk_mmcm),
       .CLKOUT0B(),
-      .CLKOUT1(),
+      .CLKOUT1(codec_mmcm),
       .CLKOUT1B(),
       .CLKOUT2(),
       .CLKOUT2B(),
@@ -62,6 +68,10 @@ module zybo_top #(
       .RST(1'b0)
   );
   BUFG u_bufg (.I(clk_mmcm), .O(clk));
+
+  // 12 MHz for the codec. Its outputs stay muted: only its registers are used.
+  BUFG u_codec_bufg (.I(codec_mmcm), .O(ac_mclk));
+  assign ac_muten = 1'b0;
 
   // Reset on power-up, on loss of lock, and while BTN0 is held (about 1 ms more).
   (* ASYNC_REG = "TRUE" *) reg [1:0] stop_sync = 2'b11;
@@ -114,13 +124,20 @@ module zybo_top #(
       .rst_n(external ? !rst : st_rst_n)
   );
 
+  // The chip changes test while it is in reset, so the pins move with every driver off.
+  wire codec = !external && st_test == 4'd7;
+
   genvar i;
   generate
     for (i = 0; i < 8; i = i + 1) begin : g_pin
-      assign je[i] = uio_oe[i] ? uio_out[i] : 1'bz;
-      assign uio_in[i] = je[i];
+      wire to_codec = codec && i < 2;
+      assign je[i] = (uio_oe[i] && !to_codec) ? uio_out[i] : 1'bz;
+      assign uio_in[i] = to_codec ? (i == 0 ? ac_scl : ac_sda) : je[i];
     end
   endgenerate
+
+  assign ac_scl = (codec && uio_oe[0] && !uio_out[0]) ? 1'b0 : 1'bz;
+  assign ac_sda = (codec && uio_oe[1] && !uio_out[1]) ? 1'b0 : 1'bz;
 
   assign jb_miso = uo[0];
   assign jb_ready = uo[1];

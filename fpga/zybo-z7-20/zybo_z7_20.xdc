@@ -40,8 +40,14 @@ set_property -dict { PACKAGE_PIN Y6 IOSTANDARD LVCMOS33 PULLDOWN true } [get_por
 set_property -dict { PACKAGE_PIN V6 IOSTANDARD LVCMOS33 PULLDOWN true } [get_ports { jb_ext_trig }]
 set_property -dict { PACKAGE_PIN W6 IOSTANDARD LVCMOS33 } [get_ports { jb_ready }]
 
+# SSM2603 audio codec. Only its I2C port and clock are used.
+set_property -dict { PACKAGE_PIN R17 IOSTANDARD LVCMOS33 } [get_ports { ac_mclk }]
+set_property -dict { PACKAGE_PIN P18 IOSTANDARD LVCMOS33 } [get_ports { ac_muten }]
+set_property -dict { PACKAGE_PIN N18 IOSTANDARD LVCMOS33 PULLUP true } [get_ports { ac_scl }]
+set_property -dict { PACKAGE_PIN N17 IOSTANDARD LVCMOS33 PULLUP true } [get_ports { ac_sda }]
+
 # Every input except sysclk goes through a two-flop synchronizer. No output is
 # captured by a clock that this design knows about.
-set_false_path -from [get_ports { btn[*] sw[*] je[*] jb_cs_n jb_mosi jb_sck jb_run jb_step jb_ext_trig }]
-set_false_path -to [get_ports { led[*] led6_r led6_g led6_b eth_rst_b je[*] jb_miso jb_ready }]
+set_false_path -from [get_ports { btn[*] sw[*] je[*] ac_scl ac_sda jb_cs_n jb_mosi jb_sck jb_run jb_step jb_ext_trig }]
+set_false_path -to [get_ports { led[*] led6_r led6_g led6_b eth_rst_b je[*] jb_miso jb_ready ac_mclk ac_muten ac_scl ac_sda }]
 set_property ASYNC_REG TRUE [get_cells -hierarchical -filter {NAME =~ *u_chip/s_*/stage*_reg*}]

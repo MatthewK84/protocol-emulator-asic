@@ -29,9 +29,10 @@ class Case:
 
 # Vivado fills block RAM with zeros when the ROM file is missing.
 CASES: tuple[Case, ...] = (
-    Case("wired", 0, "script", "SELFTEST PASS tests=6"),
+    Case("wired", 0, "script", "SELFTEST PASS tests=7"),
     Case("no JE1-JE7", 1, "script", "SELFTEST FAIL test=1"),
     Case("no JE2-JE3", 2, "script", "SELFTEST FAIL test=2"),
+    Case("no codec", 4, "script", "SELFTEST FAIL test=7"),
     Case("empty ROM", 0, "zeros", "SELFTEST FAIL test=0"),
 )
 
