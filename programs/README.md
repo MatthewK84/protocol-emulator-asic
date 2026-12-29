@@ -25,6 +25,7 @@ and trigger primitives.
 | `ws2812.s` | WS2812 LED strip at 800 kbit/s |
 | `onewire.s` | 1-Wire controller: reset, write, read, CRC-8 check |
 | `can.s` | CAN 2.0A at 500 kbit/s: arbitration, bit stuffing, CRC-15, acknowledge |
+| `frame_guard.s` | Forwards an order while the other lane checks it and can stop it ([frame guard](../docs/frame-guard.md)) |
 | `wire_frame.s` | Dual-lane binary wire-format TX/RX with SFD lock, CRC-8, and timestamps |
 | `wire_frame_tx.s` | Lane 0 wire-format transmitter used by `wire_frame.s` |
 

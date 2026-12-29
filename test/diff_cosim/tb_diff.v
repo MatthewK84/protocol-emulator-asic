@@ -28,6 +28,8 @@ module tb_diff;
   integer rxlen;      // bytes to read back from the RX buffer
   integer wirelen;    // frame bytes played on lane 0 P0
   integer wire_t;
+  // Frame guard order: AA D5 4F 07 64 10 27, CRC-8, end mark; bit 0 is sent first.
+  wire [65:0] order = {2'b01, 8'hBE, 56'h2710_6407_4FD5AA};
   integer stim;
   integer spi_mode;
   integer trace_fd;
@@ -325,6 +327,10 @@ module tb_diff;
         // SPI host: chip select high for a while, then a 3.75 MHz clock and changing data.
         uio_in = {4'd0, wire_t[11:9] == 3'd0, 1'b0, wire_t[7], wire_t[3]};
         wire_t = wire_t + 1;
+      end else if (stim == 12) begin
+        // One guarded order, then idle, over and over: 10 Mbps into both lanes.
+        uio_in = ((wire_t % 660) / 6 < 66 && !order[(wire_t % 660) / 6]) ? 8'h00 : 8'h12;
+        wire_t = wire_t + 1;
       end else if (stim == 8 && ui_in[3]) begin
         uio_in = {7'd0, (wire_t < 48 * (wirelen + 8)) && wire_level(wire_t)};
         wire_t = wire_t + 1;
@@ -418,7 +424,13 @@ module tb_diff;
       if (words[load_i] != 16'h0000) host_wr_imem(load_i[7:0], words[load_i]);
     end
     host_cmd1(8'h0A);
-    if (crc8 != 0) begin
+    if (crc8 == 2) begin
+      // CRC-8, poly 0x31 reflected, as the frame guard uses it.
+      host_wr_crc_word(8'h00, 32'h0000008C);
+      host_wr_crc_word(8'h01, 32'h000000FF);
+      host_wr_crc_word(8'h02, 32'h00000000);
+      host_wr_crc_word(8'h03, 32'h00000048);
+    end else if (crc8 != 0) begin
       host_wr_crc8(8'h00);
       host_wr_crc8(8'h01);
     end

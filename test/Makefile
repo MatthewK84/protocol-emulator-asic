@@ -48,7 +48,7 @@ VERILOG_SOURCES += $(PWD)/tb.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_regressions,test_crc,test_protocols,test_buffers,test_library
+COCOTB_TEST_MODULES = test,test_regressions,test_crc,test_protocols,test_buffers,test_library,test_frame_guard
 ifneq ($(GATES),yes)
 # Whole images and full-length frames over SPI: too long for the gate-level run.
 COCOTB_TEST_MODULES := $(COCOTB_TEST_MODULES),test_loader,test_buffers_long

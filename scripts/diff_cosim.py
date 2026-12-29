@@ -62,6 +62,7 @@ CFG = {
     "swd": {"mask": 1, "tx0": -1, "tx": "03ff9ee7a50000", "run": 12000, "stim": 9, "crc8": 1},
     "ps2_keyboard": {"mask": 1, "tx0": -1, "tx": "1c", "run": 90000, "stim": 9, "crc8": 1},
     "can": {"mask": 3, "tx0": -1, "tx": "1324607f", "run": 12000, "stim": 10, "crc8": 1},
+    "frame_guard": {"mask": 3, "tx0": -1, "run": 9000, "stim": 12, "crc8": 2},
     "wire_frame": {"mask": 3, "tx0": -1, "run": 25000, "stim": 4, "crc8": 1},
     "wire_frame_tx": {"mask": 1, "tx0": -1, "run": 9000, "stim": 0, "crc8": 1},
 }

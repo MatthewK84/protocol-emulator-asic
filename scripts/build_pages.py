@@ -171,6 +171,7 @@ PROGRAM_PURPOSE = {
     "eth_10baset_rx.s": "10BASE-T frame check and length at 10 Mbps, receive only",
     "eth_rx_10m.s": "10BASE-T receiver at 10 Mbps, keeps every byte in the packet buffer",
     "eth_tx_10m.s": "10BASE-T transmitter at 10 Mbps, fed by the packet buffer",
+    "frame_guard.s": "Forwards an order while the other lane checks it and can stop it",
     "ws2812.s": "WS2812 LED strip at 800 kbit/s",
     "onewire.s": "1-Wire controller: reset, write, read, CRC-8 check",
     "i2c_regs.s": "I2C controller at 400 kHz: register reads, repeated START, clock stretching",
