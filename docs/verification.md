@@ -39,7 +39,7 @@ CI runs all of these on every push, except where noted.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| cocotb on RTL | `cd test && make` | 43 of 43 pass |
+| cocotb on RTL | `cd test && make` | 91 of 91 pass |
 | cocotb on the netlist | `gds` workflow, `gl_test` job | `TESTS=38 PASS=38 FAIL=0 SKIP=0` |
 | Latency benchmark | `make -C test -j4 bench` | 1078 frames, 0 jitter in every deterministic workload |
 | Formal properties | `python3 formal/run_formal.py` | 10 of 10 proved, unbounded; 18 of 18 mutants caught |
