@@ -200,7 +200,9 @@ Wiring notes:
 sigrok also reads back `uart_tx.s`, `spi_mode0.s` to `spi_mode3.s`, `usb_ls.s`, and `jtag_idcode.s`,
 and refuses a copy of each with one planted mistake. It has no 10 Mbps Ethernet decoder.
 
-None of these has run against a real device yet.
+On the Zybo Z7-20 board, `uart_loop`, the four SPI modes, `wire_frame`, and `i2c_regs` have run through
+real pins. Only `i2c_regs` has talked to a part we did not make, the
+[audio codec](../fpga/zybo-z7-20/results/README.md). The others have not met a real device yet.
 
 ## Other notes
 

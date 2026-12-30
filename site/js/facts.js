@@ -67,8 +67,8 @@ export const BLOCKS = {
   },
 };
 
-/** `start` is the clock where the recording opens, past a long preamble. */
-/** @typedef {{rate: string, netlist: boolean, note: string, start?: number}} ProtocolFacts */
+/** `start` is the clock where the recording opens, past a long preamble. `device` is a real part that answered. */
+/** @typedef {{rate: string, netlist: boolean, note: string, start?: number, device?: string}} ProtocolFacts */
 
 /** Keyed by the program name in evidence.json. @type {Record<string, ProtocolFacts>} */
 export const PROTOCOLS = {
@@ -79,7 +79,7 @@ export const PROTOCOLS = {
   spi_mode3: { rate: "4.6 MHz", netlist: true, note: "MOSI is wired back to MISO, so the chip reads its own byte." },
   usb_ls: { rate: "1.5 Mbit/s", netlist: true, note: "A SETUP data packet and an ACK. The second lane receives both." },
   jtag_idcode: { rate: "1.71 MHz", netlist: true, note: "Lane 0 is the debugger and lane 1 is the chip under test." },
-  i2c_regs: { rate: "400 kHz", netlist: true, note: "Writes two bytes to a memory chip, then reads three back." },
+  i2c_regs: { rate: "400 kHz", netlist: true, device: "Audio chip", note: "Writes two bytes to a memory chip, then reads three back." },
   spi_target: { rate: "up to 2 MHz", netlist: true, note: "The chip pretends to be a flash memory and answers an identity request." },
   swd: { rate: "about 2 MHz", netlist: true, note: "Wakes a debug port, reads its identity, and powers it up." },
   ps2_keyboard: { rate: "12.5 kHz", netlist: true, note: "The chip is the keyboard: it presses and releases A, then presses Enter." },

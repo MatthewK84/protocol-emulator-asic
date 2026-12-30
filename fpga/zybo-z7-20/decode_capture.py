@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 
 import selftest
@@ -23,6 +24,7 @@ CLOCK_HZ: int = 60_000_000
 UART_BAUD: int = CLOCK_HZ // 16
 ADDRESS: int = selftest.CODEC_WRITE >> 1
 TX, SDA, RX = 0x01, 0x02, 0x10
+CODEC_DECODER, CODEC_KINDS = "i2c:scl=0:sda=1", "i2c=addr-data"
 LINE = tuple[str, ...]
 
 
@@ -31,6 +33,7 @@ class Recording:
     """One byte per clock from each 8-bit bus."""
 
     pins: bytes
+    out: bytes
     driven: bytes
 
 
@@ -47,22 +50,31 @@ def load(path: Path) -> Recording:
         rows: list[list[str]] = [row for row in csv.reader(handle) if row]
     if len(rows) < 3:
         raise ValueError(f"{path} holds no samples")
-    pins, driven = column(rows[0], "uio_in"), column(rows[0], "uio_oe")
+    pins, out, driven = (column(rows[0], name) for name in ("uio_in", "uio_out", "uio_oe"))
     body: list[list[str]] = rows[2:] if rows[1][0].strip().startswith("Radix") else rows[1:]
-    return Recording(bytes(int(r[pins], 16) for r in body), bytes(int(r[driven], 16) for r in body))
+    return Recording(*(bytes(int(row[index], 16) for row in body) for index in (pins, out, driven)))
 
 
-def sigrok(samples: bytes, decoder: str, annotations: str) -> LINE:
-    """Decode one byte per clock and return the annotations in order."""
+def annotations(samples: bytes, decoder: str, kinds: str) -> list[tuple[int, int, str]]:
+    """Decode one byte per clock. Returns the first clock, last clock, and text of each reading."""
     with tempfile.TemporaryDirectory() as name:
         trace: Path = Path(name) / "pins.bin"
         trace.write_bytes(samples)
         done = subprocess.run(
             ["sigrok-cli", "-I", f"binary:numchannels=8:samplerate={CLOCK_HZ}", "-i", str(trace),
-             "-P", decoder, "-A", annotations],
+             "-P", decoder, "-A", kinds, "--protocol-decoder-samplenum"],
             check=True, capture_output=True, text=True, timeout=120,
         )
-    return tuple(line.split(": ", 1)[1].strip() for line in done.stdout.splitlines() if ": " in line)
+    found: list[tuple[int, int, str]] = []
+    for line in done.stdout.splitlines():
+        span, _, rest = line.partition(" ")
+        start, end = span.split("-")
+        found.append((int(start), int(end), rest.split(": ", 1)[1].strip()))
+    return found
+
+
+def sigrok(samples: bytes, decoder: str, kinds: str) -> LINE:
+    return tuple(text for _, _, text in annotations(samples, decoder, kinds))
 
 
 def write_lines(register: int, value: int) -> LINE:
@@ -90,9 +102,17 @@ def received(recording: Recording) -> bytes:
     return bytes(int(bool(pin & RX) or not on & TX) for pin, on in zip(recording.pins, recording.driven))
 
 
-def answered(recording: Recording) -> int:
-    """Clocks on which SDA is low although the chip is not driving it."""
-    return sum(1 for pin, on in zip(recording.pins, recording.driven) if not pin & SDA and not on & SDA)
+def held_by_codec(recording: Recording) -> bytes:
+    """1 on each clock where SDA is low although the chip is not driving it.
+
+    A single clock does not count: that is the wire on its way up after the chip lets go.
+    """
+    low: list[bool] = [not pin & SDA and not on & SDA for pin, on in zip(recording.pins, recording.driven)]
+    held: bytearray = bytearray()
+    for value, stretch in groupby(low):
+        length: int = len(list(stretch))
+        held += bytes([int(value and length > 1)]) * length
+    return bytes(held)
 
 
 def check(name: str, got: LINE, want: LINE) -> bool:
@@ -110,7 +130,7 @@ def main() -> int:
         uart: Recording = load(folder / "uart.csv")
         codec: Recording = load(folder / "codec.csv")
         heard: LINE = sigrok(received(uart), f"uart:rx=0:baudrate={UART_BAUD}", "uart=rx-data")
-        talk: LINE = sigrok(codec.pins, "i2c:scl=0:sda=1", "i2c=addr-data")
+        talk: LINE = sigrok(codec.pins, CODEC_DECODER, CODEC_KINDS)
     except (OSError, ValueError, IndexError, subprocess.SubprocessError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -118,7 +138,7 @@ def main() -> int:
     sent: LINE = tuple(f"{byte:02X}" for byte in selftest.UART_BYTES)
     passed: bool = check("uart", heard[: len(sent)], sent)
     passed = check("codec", talk, codec_lines()) and passed
-    print(f"The codec held SDA low for {answered(codec)} clocks while the chip was not driving it.")
+    print(f"The codec held SDA low for {sum(held_by_codec(codec))} clocks while the chip was not driving it.")
     return int(not passed)
 
 

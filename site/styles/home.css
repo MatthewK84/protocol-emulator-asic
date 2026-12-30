@@ -158,6 +158,7 @@ figcaption { margin-top: 14px; font-size: 14px; color: var(--text-secondary); }
 a.card:hover { color: inherit; border-color: var(--accent); }
 .card img { width: calc(100% + 40px); max-width: none; margin: -20px -20px 16px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px 5px 0 0; }
 .card p { margin-top: 8px; font-size: 16px; line-height: 1.55; color: var(--text-secondary); }
+.photos img { aspect-ratio: 688 / 640; }
 .card .small { font-size: 14px; }
 .card h4 { font-size: 17px; }
 .card b { color: var(--text-primary); }

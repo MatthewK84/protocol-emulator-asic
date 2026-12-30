@@ -41,6 +41,11 @@ jobs:
           python scripts/sigrok_check.py --json test/output/sigrok.json
           python scripts/export_evidence.py --check
 
+      - name: sigrok reads the recordings from the real board
+        run: |
+          python fpga/zybo-z7-20/decode_capture.py fpga/zybo-z7-20/results
+          python scripts/export_board.py --check
+
       - name: Demo-board loader on MicroPython
         run: |
           sudo apt-get install -y micropython
@@ -103,6 +108,9 @@ jobs:
         run: |
           python3 fpga/zybo-z7-20/check.py
           python3 fpga/zybo-z7-20/sim/run_sim.py
+
+      - name: The board did what the simulation does
+        run: python3 fpga/zybo-z7-20/sim/compare_capture.py
 
   lint:
     runs-on: ubuntu-26.04

@@ -4,6 +4,7 @@ import { make } from "./dom.js";
 
 /** @typedef {{name: string, first: number, moves: number[]}} Wire */
 /** @typedef {{from: number, to: number, text: string}} Reading */
+/** @typedef {{clocks: number, wires: Wire[], sigrok: Reading[]}} Recording */
 /** @typedef {{from: number, to: number}} Span */
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -11,6 +12,8 @@ const ROW = 40;
 const SWING = 22;
 const READING_HEIGHT = 24;
 const MIN_READING = 14;
+const PULSE_PX = 9;
+export const MAX_WIDTH = 24_000;
 
 /** Time to x position. @param {Span} span @param {number} width */
 const scale = (span, width) => (/** @type {number} */ clock) => (clock - span.from) / (span.to - span.from) * width;
@@ -40,6 +43,14 @@ export function drawWires(wires, span, width) {
     svg.append(path);
   });
   return svg;
+}
+
+/** Wide enough that a typical pulse can be seen. @param {Recording} recording @param {number} room @returns {number} */
+export function readableWidth(recording, room) {
+  const gaps = recording.wires.flatMap((wire) => wire.moves.slice(1).map((clock, i) => clock - wire.moves[i]));
+  const sorted = gaps.sort((a, b) => a - b);
+  const typical = sorted[Math.floor(sorted.length / 4)] ?? recording.clocks;
+  return Math.min(MAX_WIDTH, Math.max(room, recording.clocks / typical * PULSE_PX));
 }
 
 /** @param {Wire[]} wires @returns {HTMLElement} the names, one row for each wire */

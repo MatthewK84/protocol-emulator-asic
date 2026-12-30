@@ -1,5 +1,6 @@
-/** Starts the front page. Every waveform here is a recording from the chip's simulated pins. */
+/** Starts the front page. Every waveform is a recording: from simulated pins, or from the real board where the page says so. */
 
+import { showBoard } from "./board.js";
 import { DieMap } from "./diemap.js";
 import { button, byId, loadJson, make } from "./dom.js";
 import { showGuard } from "./guard.js";
@@ -9,6 +10,7 @@ import { drawWires } from "./waves.js";
 
 /** @typedef {import("./guard.js").Guard} Guard */
 /** @typedef {import("./protocols.js").Protocol} Protocol */
+/** @typedef {import("./board.js").BoardRecording} BoardRecording */
 /** @typedef {{protocols: Protocol[], frame_guard: Guard}} Evidence */
 /** @typedef {import("../viewer/js/scenes.js").Floorplan} Floorplan */
 
@@ -85,6 +87,7 @@ async function start() {
     fillCounts(evidence.protocols);
     showGuard(evidence.frame_guard);
     showProtocols(evidence.protocols);
+    showBoard(/** @type {BoardRecording} */ (await loadJson("data/board.json")));
     map = new DieMap(/** @type {Floorplan} */ (await loadJson("viewer/data/floorplan.json")));
   } catch (error) {
     report(error);

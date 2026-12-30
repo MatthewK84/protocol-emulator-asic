@@ -12,7 +12,8 @@ real recordings that you can play.
   PS/2, WS2812, and 10 Mbps Ethernet. The silicon did not change for any of them.
 - **What is new.** It checks a trading order while the order passes through, and stops a bad
   one before it counts. The delay is 8 clocks, 133 ns, for every edge.
-- **What is missing.** Nothing has run on hardware yet.
+- **What has run on hardware.** The same source code passes its self-test on an FPGA board at 60 MHz
+  and talks to a real audio codec over I2C. The chip itself has not been made.
 
 ## The idea
 
@@ -153,6 +154,34 @@ random programs every night.
 [verification.md](verification.md) lists every check, the command that runs it, and what it does not
 cover.
 
+## On a real board
+
+![The board with both wires fitted: the large light is green](images/board-pass.jpg)
+
+We loaded the same source code into the FPGA on a Zybo Z7-20 board. Only the memories are replaced,
+because an FPGA has its own. Seven programs run at 60 MHz, send data through real pins and two
+jumper wires, and check what comes back.
+
+| Check | Result |
+| --- | --- |
+| Both wires in | All seven tests pass |
+| First wire out | Test 1, UART, fails, as it must |
+| Second wire out | Test 2, SPI, fails, as it must |
+| Repeat until the counter is full | 65,535 passes, no failure |
+
+The seventh test is the most useful one, because we did not make the part on the other end. The
+I2C program resets the board's audio codec and reads a volume register. The answer is `0x097`, the
+value in the maker's data sheet. It then writes `0x01F` and reads that back.
+
+We also recorded the pins inside the FPGA and compared them with the simulation. For the UART test,
+the outputs are the same on all 32,768 clocks. For the codec, they make the same 362 changes in
+the same order. Each clock pulse is one clock longer on the board, because the I2C program waits
+until the wire has really risen.
+
+An FPGA shows that the design works through real pins. It says nothing about the finished chip's
+speed, power, or memories. The [results page](../fpga/zybo-z7-20/results/README.md) has the
+recordings, the commands that check them, and what went wrong first.
+
 ## The silicon
 
 | | |
@@ -187,9 +216,10 @@ and one output is 3 % over its load limit. The timing still passes with those de
 
 ## What is not done
 
-1. **No hardware run.** The [Zybo Z7-20 build](../fpga/zybo-z7-20/README.md) is ready and simulated.
-   It tests the pins with jumper wires and reads a real audio chip over I2C.
-2. **No real device** has answered any of these programs.
+1. **The chip itself has not been made.** Seven of the programs have run on an FPGA board. The rest,
+   the frame guard among them, have only run in simulation.
+2. **One real device so far.** Only the I2C program has talked to a part we did not make. The other
+   device models are ours.
 3. **The frame guard uses our own format** and needs its two input pins joined outside the chip.
 4. **Some protocols need outside parts.** CAN and USB need a transceiver, and Ethernet a
    transformer. The [adapter board](../hardware/pmod/README.md) is a design on paper.
