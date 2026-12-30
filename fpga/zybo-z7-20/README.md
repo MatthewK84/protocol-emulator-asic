@@ -84,14 +84,19 @@ The two removals matter. They show that green depends on real pins.
 
 - **Logic analyzer:** probe JE1 to JE4 and a ground pin. At 60 MHz a UART bit is
   16 clocks (267 ns), so sample at 100 MS/s or faster.
-- **ILA**, Vivado's built-in logic analyzer. Not tried yet.
-  1. Save the output of `report.py` first. This build overwrites `build/60`.
-  2. Build with `-tclargs 60 ila`.
-  3. In the Vivado hardware manager, program the board with `build/60/zybo_top.bit` and
-     `build/60/zybo_top.ltx`.
-  4. Trigger on `uio_oe != 0`, with the trigger at sample 100. Arm it, and press BTN0. It holds
-     4096 clocks, which covers all four bytes of test 1.
-  5. In the Tcl console: `write_hw_ila_data -csv_file uart.csv [upload_hw_ila_data hw_ila_1]`
+- **ILA**, Vivado's built-in logic analyzer. It records 32,768 clocks of every pin, enough
+  for the whole conversation with the audio codec. Close any other program that uses the
+  board, and leave both wires in with SW0 and SW1 down.
+
+  ```sh
+  vivado -mode batch -source build.tcl -tclargs 60 ila   # into build/60-ila
+  vivado -mode batch -source capture.tcl                 # press BTN0 when it asks, twice
+  python3 decode_capture.py build/60-ila                 # needs sigrok-cli
+  ```
+
+  `capture.tcl` saves `uart.csv` and `codec.csv`. `decode_capture.py` hands the samples to
+  sigrok, which must read `00 FF A7 55` from the wire and the codec's own answers from its
+  bus. It also counts the clocks on which the codec, not the chip, held the data line low.
 
 ## Drive it from a real SPI host
 
