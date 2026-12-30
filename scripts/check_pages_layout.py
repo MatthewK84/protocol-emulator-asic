@@ -60,6 +60,19 @@ def use_protocols(page: Page) -> list[str]:
     return found
 
 
+def use_board(page: Page) -> list[str]:
+    """Jump to every part of the recording from the real board."""
+    jumps = page.locator("#board-jumps button")
+    places = []
+    for i in range(jumps.count()):
+        jumps.nth(i).click()
+        places.append(page.locator("#board-wave .scroll").evaluate("node => node.scrollLeft"))
+    found = [] if len(places) == 4 and places == sorted(set(places)) else [f"board recording jumps to {places}"]
+    if page.locator("#board-wave .wrong").count() != 0:
+        found.append("the board recording has a wrong reading")
+    return found
+
+
 def use_chip(page: Page) -> list[str]:
     found = []
     blocks = page.locator("#die-blocks button")
@@ -84,7 +97,7 @@ def check(browser: Browser, url: str, size: tuple[int, int]) -> list[str]:
     if page.locator("#load-error").is_visible():
         found.append(page.locator("#load-error").inner_text())
     if size == VIEWPORTS[0] or size == VIEWPORTS[2]:
-        found += use_guard(page) + use_protocols(page) + use_chip(page) + overflow(page)
+        found += use_guard(page) + use_protocols(page) + use_board(page) + use_chip(page) + overflow(page)
     page.locator("#theme").click()
     if page.locator("html").get_attribute("data-theme") != "light":
         found.append("the theme button does nothing")

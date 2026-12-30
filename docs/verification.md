@@ -53,7 +53,8 @@ CI runs all of these on every push, except where noted.
 | Rust | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` | 51 tests pass, no warnings |
 | Lint | `iverilog -g2005 -Wall`, `verilator --lint-only -Wall` | Clean |
 | Power of Ten audit | `python3 scripts/power_of_ten_audit.py` | No unwaived violation |
-| Zybo wrapper | `fpga_wrapper` job in `test.yaml` | Simulation passes; Vivado not run |
+| Zybo wrapper | `fpga_wrapper` job in `test.yaml` | All six cases behave as they must |
+| Zybo board | `python3 fpga/zybo-z7-20/sim/compare_capture.py`, `python3 fpga/zybo-z7-20/decode_capture.py fpga/zybo-z7-20/results` | [Passed on December 30, 2026](../fpga/zybo-z7-20/results/README.md): 65,535 passes in a row, and the recorded outputs match the simulation |
 | Demo-board loader | `micropython host/selftest.py` | Passes against a stub of the SDK |
 
 ## Harden warnings
@@ -260,16 +261,17 @@ out on the way. `eth_rx_10m.s` stores every byte that arrives. Both use the
 
 ## What was not run
 
-- Vivado synthesis or implementation on the Zybo Z7-20, or any run on the board.
-  `fpga/zybo-z7-20/` holds the build, and CI only simulates its wrapper
+- The host port from an outside SPI host on the Zybo board. The board run used the built-in
+  self-test, so chip and test share one clock
 - Physical RP2350 demo-board hardware bench test
-- Any protocol program against a real USB, JTAG, Ethernet, SPI, or I2C device. Each was
+- Any protocol program against a real device, except I2C with the Zybo's audio codec. Each was
   tested against a model written from the standard, by the same agent as the program
 - The Pmod: it is a parts list and net tables, not a built board
 - Yosys EQY inside LibreLane (`Yosys.EQY` was gated off). The Hardcaml equivalence
   above is a separate check
 
-No FPGA benchmark numbers are reported.
+The Zybo numbers are in [its results page](../fpga/zybo-z7-20/results/README.md). They say nothing
+about the timing of the ASIC.
 
 ## AI tool use
 
@@ -307,4 +309,5 @@ Actions artifacts, not typed from memory.
 
 What an agent cannot vouch for, and a person should check before submission: the SRAM pin
 violations listed above, the parts and pin numbers in `hardware/pmod/README.md` marked as
-unconfirmed, and anything on real hardware.
+unconfirmed, and anything on real hardware. The author ran the board checks and filmed them; the
+agent read the results from that video and from the recordings.

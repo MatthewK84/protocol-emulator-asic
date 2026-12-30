@@ -1,7 +1,7 @@
 # Vivado batch build for the Zybo Z7-20.
 #   vivado -mode batch -source build.tcl -tclargs ?mhz? ?ila?
 # mhz is 60 (default) or 33. Add "ila" to capture the mark_debug nets.
-# Everything lands in build/<mhz>/. A setup or hold failure stops the script
+# Everything lands in build/<mhz>/, or build/<mhz>-ila/ with "ila". A setup or hold failure stops the script
 # before the bitstream.
 
 set here [file normalize [file dirname [info script]]]
@@ -16,7 +16,7 @@ switch -- $mhz {
     33 { set clk_div 27 }
     default { error "clock must be 60 or 33, not '$mhz'" }
 }
-set out [file join $here build $mhz]
+set out [file join $here build [expr {$ila ? "$mhz-ila" : $mhz}]]
 file mkdir $out
 
 # Vivado points these at its own Python, which breaks any other one.
@@ -52,7 +52,7 @@ synth_design -top zybo_top -part xc7z020clg400-1 -include_dirs [file join $root 
 if {$ila} {
     # One probe per marked bus, sampled by the tile clock.
     create_debug_core u_ila ila
-    set_property C_DATA_DEPTH 4096 [get_debug_cores u_ila]
+    set_property C_DATA_DEPTH 32768 [get_debug_cores u_ila]
     set_property C_TRIGIN_EN false [get_debug_cores u_ila]
     set_property C_TRIGOUT_EN false [get_debug_cores u_ila]
     connect_debug_port u_ila/clk [get_nets clk]

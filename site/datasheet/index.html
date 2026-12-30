@@ -127,7 +127,7 @@
           <div class="panel">
             <h3>RP2350 reload sequence</h3>
             <p>1. ena=0 loses tile state. 2. Select the tile and pulse rst_n. 3. Read ID 0xD2C2. 4. Write all 256 IMEM words. 5. START and raise HOST_RUN. HOST_SCK must be slower than clk.</p>
-            <p>ASIC pins are digital 3.3 V. I2C needs external Pmod pull-ups. USB and 10BASE-T need an external transceiver. The Zybo Z7-20 build has not been run in Vivado; no FPGA numbers are reported.</p>
+            <p>ASIC pins are digital 3.3 V. I2C needs external Pmod pull-ups. USB and 10BASE-T need an external transceiver. On a Zybo Z7-20 FPGA board, the design passed its self-test at 60 MHz on December 30, 2026.</p>
           </div>
         </section>
 
@@ -229,7 +229,7 @@ cargo test</pre>
             <table>
               <thead><tr><th>Check</th><th>Status</th></tr></thead>
               <tbody>
-                <tr><td>Vivado synthesis on Zybo Z7-20</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
+                <tr><td>Self-test on the Zybo Z7-20 board</td><td><span class="status ok"><span class="dot"></span>PASS</span></td></tr>
                 <tr><td>Physical RP2350 demo-board bench</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
                 <tr><td>Yosys EQY inside LibreLane</td><td><span class="status warn"><span class="dot"></span>NOT RUN</span></td></tr>
               </tbody>

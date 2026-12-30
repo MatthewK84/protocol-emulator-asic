@@ -2,16 +2,12 @@
 
 import { button, byId, link, make, timeOf } from "./dom.js";
 import { PROTOCOLS, SOURCE } from "./facts.js";
-import { drawReadings, drawWires, wireNames } from "./waves.js";
+import { MAX_WIDTH, drawReadings, drawWires, readableWidth, wireNames } from "./waves.js";
 
-/** @typedef {import("./waves.js").Wire} Wire */
-/** @typedef {import("./waves.js").Reading} Reading */
-/** @typedef {{clocks: number, wires: Wire[], sigrok: Reading[]}} Recording */
+/** @typedef {import("./waves.js").Recording} Recording */
 /** @typedef {{name: string, title: string, decoder: string, expect: string[], mistake: {line: string, becomes: string},
  *   good: Recording, bad: Recording}} Protocol */
 
-const MAX_WIDTH = 24_000;
-const PULSE_PX = 9;
 const MARGIN = 12;
 
 /** @param {boolean} yes @param {string} text @returns {HTMLElement} */
@@ -39,20 +35,12 @@ function row(group, open) {
     make("td", "", [mark(readBack, readBack ? "Read back" : "Wrong")]),
     make("td", "", [mark(refused, refused ? "Refused" : "Missed")]),
     make("td", "", [mark(facts.netlist, facts.netlist ? "Passed" : "Not yet")]),
-    make("td", "", [mark(false, "Not yet")]),
+    make("td", "", [mark(facts.device !== undefined, facts.device ?? "Not yet")]),
   ]);
 }
 
 /** @param {Protocol[]} group @returns {string} */
 const titleOf = (group) => (group.length === 1 ? group[0].title : "SPI controller, modes 0 to 3");
-
-/** Wide enough that a typical pulse can be seen. @param {Recording} recording @param {number} room @returns {number} */
-function readableWidth(recording, room) {
-  const gaps = recording.wires.flatMap((wire) => wire.moves.slice(1).map((clock, i) => clock - wire.moves[i]));
-  const sorted = gaps.sort((a, b) => a - b);
-  const typical = sorted[Math.floor(sorted.length / 4)] ?? recording.clocks;
-  return Math.min(MAX_WIDTH, Math.max(room, recording.clocks / typical * PULSE_PX));
-}
 
 class Panel {
   /** @param {Protocol[]} group @param {HTMLElement} box */

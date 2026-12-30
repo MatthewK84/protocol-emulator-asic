@@ -6,10 +6,11 @@ the board loads seven programs over the host SPI port, reads every word back, ru
 and shows the verdict on an LED. The first six use jumper wires. The seventh talks I2C to a
 real part: the SSM2603 audio codec that Digilent soldered to the board.
 
-**Status: not run on hardware.** No Vivado report or board result exists in this
-repository yet. What has been checked: the wrapper passes in simulation, fails when
-a jumper or the test ROM is missing, and has no pin that two drivers fight over; the pins match
-Digilent's master XDC; Yosys maps it to 7-series cells with no errors.
+**Status: passed on the board on December 30, 2026**, at 60 MHz.
+[results/README.md](results/README.md) has the photos, the recordings, and what went wrong first.
+The wrapper also passes in simulation and fails when a jumper or the test ROM is missing.
+
+![The board with both wires fitted: LD6 is green, and LD0 to LD2 are lit](../../docs/images/board-pass.jpg)
 
 ## You need
 
@@ -44,6 +45,10 @@ series resistors, so a wiring slip will not short two drivers.
 | JE1 to JE7 | `uio[0]` to `uio[4]` | UART, wire frame |
 | JE2 to JE3 | `uio[1]` to `uio[2]` | SPI MOSI to MISO |
 
+Look into the holes of JE with the board edge toward you. The top row, from left to right, is
+3.3 V, ground, 4, 3, 2, 1. The bottom row is 3.3 V, ground, 10, 9, 8, 7. So JE1 is at the top right, and JE7
+is right below it.
+
 JE pins 1 to 4 are `uio[3:0]` and pins 7 to 10 are `uio[7:4]`. Pins 5 and 11 are
 ground, and 6 and 12 are 3.3 V. Never connect a 5 V signal.
 
@@ -71,7 +76,8 @@ codec's outputs stay muted.
 Checklist:
 
 - [ ] Wired: LD6 goes green and LD0, LD1, and LD2 are lit.
-- [ ] Remove JE1-JE7 and press BTN0: red, LEDs show 1.
+- [ ] Remove JE1-JE7 and press BTN0: red, LEDs show 1. The lights change only when you press
+      BTN0, so press it after every wire you move.
 - [ ] Refit it, remove JE2-JE3, press BTN0: red, LEDs show 2.
 - [ ] Refit both, raise SW1, and press BTN0: the test repeats and LD6 stays green. LD0 to
       LD3 count every 1024 passes. The count stops at 65,535 passes, after about 7 minutes at
@@ -84,14 +90,20 @@ The two removals matter. They show that green depends on real pins.
 
 - **Logic analyzer:** probe JE1 to JE4 and a ground pin. At 60 MHz a UART bit is
   16 clocks (267 ns), so sample at 100 MS/s or faster.
-- **ILA**, Vivado's built-in logic analyzer. Not tried yet.
-  1. Save the output of `report.py` first. This build overwrites `build/60`.
-  2. Build with `-tclargs 60 ila`.
-  3. In the Vivado hardware manager, program the board with `build/60/zybo_top.bit` and
-     `build/60/zybo_top.ltx`.
-  4. Trigger on `uio_oe != 0`, with the trigger at sample 100. Arm it, and press BTN0. It holds
-     4096 clocks, which covers all four bytes of test 1.
-  5. In the Tcl console: `write_hw_ila_data -csv_file uart.csv [upload_hw_ila_data hw_ila_1]`
+- **ILA**, Vivado's built-in logic analyzer. It records 32,768 clocks of every pin, enough
+  for the whole conversation with the audio codec. Close any other program that uses the
+  board, and leave both wires in with SW0 and SW1 down.
+
+  ```sh
+  vivado -mode batch -source build.tcl -tclargs 60 ila   # into build/60-ila
+  vivado -mode batch -source capture.tcl                 # press BTN0 when it asks, twice
+  python3 decode_capture.py build/60-ila                 # needs sigrok-cli
+  ```
+
+  `capture.tcl` saves `uart.csv` and `codec.csv`. `decode_capture.py` hands the samples to
+  sigrok, which must read `00 FF A7 55` from the wire and the codec's own answers from its
+  bus. It also counts the clocks on which the codec, not the chip, held the data line low.
+  `sim/compare_capture.py build/60-ila` compares the chip's outputs with the simulation.
 
 ## Drive it from a real SPI host
 
@@ -122,7 +134,8 @@ FPGA result says anything about ASIC timing, SRAM behavior, or power-up state.
 
 ## Record results
 
-Fill in [results/README.md](results/README.md) and add a photo of the board. `report.py`
+[results/README.md](results/README.md) holds the last run. After a new one, update it and the photos.
+Cover the MAC address label first. `report.py`
 prints the table for it. The script copies numbers from Vivado's reports and exits with an
 error if one is missing.
 

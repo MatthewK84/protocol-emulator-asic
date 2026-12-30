@@ -83,7 +83,8 @@ the wire.
 35, after the chip was finished. All five worked without changing it.
 
 [sigrok](https://sigrok.org), a logic analyzer tool that we did not write, reads back all of
-them except Ethernet, for which it has no decoder. None has talked to a real device yet.
+them except Ethernet, for which it has no decoder. The I2C program has talked to a real part, the
+audio codec on a Zybo Z7-20 board. The others have only met our own device models.
 [Program notes](programs/README.md) lists what each one leaves out.
 
 ### It can check a message while it passes through
@@ -91,6 +92,18 @@ them except Ethernet, for which it has no decoder. None has talked to a real dev
 One lane forwards a trading order, and the other checks its quantity, price, and CRC at the
 same time. A bad order is cut off before it counts. A good one is delayed by 8 clocks, 133 ns,
 instead of its whole length. [How the frame guard works](docs/frame-guard.md)
+
+## It runs on a real board
+
+| Both wires in: all seven tests pass | Yellow wire out: test 1 fails | Green wire out: test 2 fails |
+| --- | --- | --- |
+| ![The board with both wires and a green light](docs/images/board-pass.jpg) | ![The board with the yellow wire removed and a red light](docs/images/board-no-yellow.jpg) | ![The board with the green wire removed and a red light](docs/images/board-no-green.jpg) |
+
+The same source code, loaded into the FPGA on a Zybo Z7-20, runs at 60 MHz. On December 30, 2026
+it passed its self-test 65,535 times in a row and exchanged data with the board's audio
+codec, a part we did not make. We recorded the pins inside the FPGA: in the UART recording the
+outputs match the simulation on all 32,768 clocks.
+[Results, recordings, and what went wrong first](fpga/zybo-z7-20/results/README.md)
 
 ## Results
 
@@ -131,11 +144,11 @@ make
 
 ## Status
 
-![Submission track: design and checks done, hardware written but not run, submission open](docs/images/roadmap-submission-track.png)
+![Submission track: design, checks, and board run done, submission open](docs/images/roadmap-submission-track.png)
 
-Three things have not been run on hardware:
+The [Zybo Z7-20 build](fpga/zybo-z7-20/README.md) has passed on the board. Two things have not been
+run on hardware:
 
-- the [Zybo Z7-20 build](fpga/zybo-z7-20/README.md), with its self-checking loopback
 - the [RP2350 loader](host/README.md) for the demo board, tested against a simulated chip
 - the [Pmod](hardware/pmod/README.md), which is net tables and a parts list
 

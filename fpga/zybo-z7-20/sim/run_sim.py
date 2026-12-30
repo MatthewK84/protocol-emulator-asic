@@ -39,12 +39,13 @@ CASES: tuple[Case, ...] = (
 )
 
 
-def compile_bench(work: Path) -> Path:
+def compile_bench(work: Path, *extra: Path, tops: tuple[str, ...] = ("tb_zybo",)) -> Path:
     vvp: Path = work / "tb.vvp"
     sources: list[Path] = [p for p in sorted(SRC.glob("*.v")) if p.name != "sram_bb.v"]
-    sources += sorted((BOARD / "rtl").glob("*.v")) + [BOARD / "sim" / "tb_zybo.v"]
+    sources += sorted((BOARD / "rtl").glob("*.v")) + [BOARD / "sim" / "tb_zybo.v", *extra]
     subprocess.run([sys.executable, str(BOARD / "selftest.py"), "-o", str(work / "selftest.hex")], check=True)
-    command: list[str] = ["iverilog", "-g2012", "-I", str(SRC), "-s", "tb_zybo", "-o", str(vvp)]
+    command: list[str] = ["iverilog", "-g2012", "-I", str(SRC), "-o", str(vvp)]
+    command += [part for top in tops for part in ("-s", top)]
     subprocess.run(command + [str(p) for p in sources], check=True)
     return vvp
 

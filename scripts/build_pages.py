@@ -18,7 +18,7 @@ PROGRAMS = ROOT / "programs"
 
 GDS_FILES = ("tinytapeout.gds", "tinytapeout.oas", "tinytapeout-light.oas", "gds_render.png")
 
-PNGS = [
+IMAGES = [
     "die-render-clean.png",
     "die-floorplan-annotated.png",
     "architecture-block-diagram.png",
@@ -31,6 +31,9 @@ PNGS = [
     "viewer-blocks.png",
     "viewer-layers.png",
     "viewer-closeup.png",
+    "board-pass.jpg",
+    "board-no-yellow.jpg",
+    "board-no-green.jpg",
 ]
 
 MODULE_ROLES = {
@@ -465,7 +468,7 @@ def build_project_data() -> dict:
             {"id": "#13 #14 #15", "title": "USB low speed, 10 Mbps Ethernet both ways, JTAG, and SWD programs", "status": "DONE"},
             {"id": "Library", "title": "I2C registers, SPI target, CAN, 1-Wire, PS/2, and WS2812 programs, judged by sigrok", "status": "DONE"},
             {"id": "Frame guard", "title": "An order is checked while it passes through, 8 clocks from pin to pin", "status": "DONE"},
-            {"id": "#16", "title": "Zybo Z7-20 build and loopback. Not run in Vivado or on the board.", "status": "NOT RUN"},
+            {"id": "#16", "title": "Zybo Z7-20 run on the board: seven tests, 65,535 passes, and a real audio codec over I2C", "status": "DONE"},
             {"id": "#17", "title": "RP2350 loader and Pmod design. Loader simulated; Pmod is a paper design.", "status": "NOT RUN"},
         ],
     }
@@ -483,7 +486,7 @@ def assemble(out: Path, gds_dir: Path | None) -> None:
     shutil.copytree(SITE, out)
     assets = out / "assets" / "images"
     assets.mkdir(parents=True, exist_ok=True)
-    for name in PNGS:
+    for name in IMAGES:
         src = DOCS_IMAGES / name
         if not src.exists():
             raise SystemExit(f"missing documentation image {src}")
@@ -510,7 +513,7 @@ def assemble(out: Path, gds_dir: Path | None) -> None:
 
 def check_links(out: Path) -> list[str]:
     errors: list[str] = []
-    for name in PNGS:
+    for name in IMAGES:
         if not (DOCS_IMAGES / name).exists():
             errors.append(f"missing docs/images/{name}")
         if not (out / "assets" / "images" / name).exists():

@@ -20,6 +20,7 @@
       <a href="#guard">Frame guard</a>
       <a href="#chip">Chip</a>
       <a href="#protocols">Protocols</a>
+      <a href="#board">Real board</a>
       <a href="#tests">Tests</a>
       <a href="#proofs">Proofs</a>
       <a href="#open">Not done yet</a>
@@ -91,7 +92,7 @@
             <li>A wrong check code, a wrong start byte, noise, and an order that breaks off</li>
             <li>Lane 1 switched off: nothing gets through</li>
           </ul>
-          <p class="small">The order format is our own, and this has not run on a board. <a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/frame-guard.md">How it works, and its limits</a></p>
+          <p class="small">The order format is our own, and the frame guard has only run in simulation. <a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/frame-guard.md">How it works, and its limits</a></p>
         </div>
       </div>
     </section>
@@ -145,6 +146,36 @@
           <p><a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/docs/random-draw.md">The rules, the list, and the results</a></p>
         </div>
       </div>
+    </section>
+
+    <section id="board">
+      <h2>It runs on a real board</h2>
+      <div class="prose">
+        <p>The chip has not been made yet. So we loaded the same source code into an FPGA, a chip whose wiring can be programmed, on a Zybo Z7-20 board. It runs seven programs at 60 MHz, sends data out through real pins, and checks what comes back.</p>
+        <p>Then we pulled out one wire at a time. The test must notice, and it did.</p>
+      </div>
+      <div class="cards three photos">
+        <figure class="card"><img src="assets/images/board-pass.jpg" alt="The board with a green and a yellow wire. The large light is green and three small lights are lit." loading="lazy"><figcaption><h3>Both wires in</h3><p>Green. All seven tests pass.</p></figcaption></figure>
+        <figure class="card"><img src="assets/images/board-no-yellow.jpg" alt="The board with only the green wire. The large light is red and the first small light is lit." loading="lazy"><figcaption><h3>Yellow wire out</h3><p>Red. Light 1 is lit: test 1, UART, failed.</p></figcaption></figure>
+        <figure class="card"><img src="assets/images/board-no-green.jpg" alt="The board with only the yellow wire. The large light is red and the second small light is lit." loading="lazy"><figcaption><h3>Green wire out</h3><p>Red. Light 2 is lit: test 2, SPI, failed.</p></figcaption></figure>
+      </div>
+      <div class="panel">
+        <div class="recording-head">
+          <div>
+            <h3>A part we did not make answers</h3>
+            <p>The last test talks I2C to the audio chip on the board. After a reset, its volume setting must read 97 00, the value in the maker's data sheet. We write 1F, and it reads back 1F 00.</p>
+          </div>
+          <div id="board-jumps" class="controls" role="group" aria-label="Parts of the conversation"></div>
+        </div>
+        <div id="board-wave" class="wave"></div>
+        <p class="small">Recorded on the board on December 30, 2026, for <span id="board-time"></span>. The boxes are what sigrok read. The third line is high while the audio chip, not ours, holds the data wire low.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Full test runs in a row, no failure</dt><dd>65,535</dd></div>
+        <div><dt>UART outputs equal to the simulation</dt><dd>32,768 of 32,768 clocks</dd></div>
+        <div><dt>I2C output changes, same order as simulated</dt><dd>362 of 362</dd></div>
+      </dl>
+      <p class="small">An FPGA shows that the design works through real pins. It says nothing about the speed or power of the finished chip. <a href="https://github.com/MatthewK84/protocol-emulator-asic/blob/main/fpga/zybo-z7-20/results/README.md">All results, the raw recordings, and what went wrong first</a></p>
     </section>
 
     <section id="tests">
@@ -216,8 +247,8 @@
     <section id="open">
       <h2>What is not done yet</h2>
       <ol class="open-list">
-        <li><b>It has not run on hardware.</b> The build for a Zybo Z7-20 board is ready and simulated. It tests the pins with wires and reads a real audio chip over I2C.</li>
-        <li><b>No program has talked to a real device.</b> The audio chip on that board will be the first. The device models are ours, which is why sigrok is the judge.</li>
+        <li><b>The chip itself has not been made.</b> The design runs <a href="#board">on an FPGA board</a>, with seven of the programs. The rest have only run in simulation.</li>
+        <li><b>Only the I2C program has talked to a real device,</b> the audio chip on that board. The other device models are ours, which is why sigrok is the judge.</li>
         <li><b>The frame guard uses our own order format.</b> 10 Mbps Ethernet does not fit: copying its line code takes 5 of the 6 clocks in each bit, and no time is left for the check.</li>
         <li><b>Some signals into the memories are slower than their limit.</b> The build reports 26 of them in the slowest corner. All are on pins of the memory blocks, and the timing still passes.</li>
         <li><b>Some protocols need outside parts:</b> pull-up resistors for I2C, a transceiver for CAN and USB, and a transformer for Ethernet. The adapter board is a parts list, not a built board.</li>
