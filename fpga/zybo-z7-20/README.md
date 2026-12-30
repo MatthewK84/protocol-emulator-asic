@@ -14,8 +14,8 @@ Digilent's master XDC; Yosys maps it to 7-series cells with no errors.
 ## You need
 
 - Vivado with Zynq-7000 support. The free edition covers this part.
-- `python3` on the path that Vivado sees. On Windows the command must be named `python3`, not
-  only `python`.
+- Python 3.10 or newer on the path that Vivado sees, as `python3`, `python`, or `py`. On Windows,
+  type `python` where this page says `python3`.
 - Two male-to-male jumper wires for the Pmod sockets.
 - Optional: a logic analyzer.
 
