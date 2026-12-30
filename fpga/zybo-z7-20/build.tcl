@@ -19,11 +19,19 @@ switch -- $mhz {
 set out [file join $here build $mhz]
 file mkdir $out
 
-set rom [file join $out selftest.hex]
-if {[catch {exec python3 [file join $here selftest.py] -o $rom} msg]} {
-    error "selftest.py failed: $msg"
+# Vivado points these at its own Python, which breaks any other one.
+unset -nocomplain ::env(PYTHONHOME) ::env(PYTHONPATH)
+# Windows often has no python3 command, or only a stub that opens the Store.
+proc run_python {args} {
+    set errors [list]
+    foreach name {python3 python py} {
+        if {![catch {exec $name {*}$args} msg]} { return $msg }
+        lappend errors "$name: $msg"
+    }
+    error "no Python could run [lindex $args 0]:\n[join $errors \n]"
 }
-puts $msg
+set rom [file join $out selftest.hex]
+puts [run_python [file join $here selftest.py] -o $rom]
 
 # src/sram_bb.v is the ASIC macro stub; rtl/sram_bram.v takes its place.
 set sources [list]
